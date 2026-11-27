@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { useLiveKitRoom, ParticipantUI } from "@/hooks/useLiveKitRoom";
 import { ChatMessageRecord } from "@/types/meeting";
@@ -15,7 +15,9 @@ import { SidePanel } from "@/components/meeting/SidePanel";
 import { ParticipantsTab } from "@/components/meeting/ParticipantsTab";
 import { ChatTab } from "@/components/meeting/ChatTab";
 import { NotesTab } from "@/components/meeting/NotesTab";
+import { PollsTab } from "@/components/meeting/PollsTab";
 import { FloatingReactions } from "@/components/meeting/FloatingReactions";
+import { getOrderedParticipants } from "@/lib/demoParticipants";
 import { formatMeetingId, copyToClipboard } from "@/lib/utils";
 
 function MeetingRoomContent() {
@@ -25,26 +27,31 @@ function MeetingRoomContent() {
 
   const rawMid = (params.mid as string) || searchParams.get("mid") || "4829153307";
   const mid = rawMid.replace(/\D/g, "");
-  const formattedMid = formatMeetingId(mid);
+  const formattedMid = formatMeetingId(mid || "4829153307");
 
   const initialName = searchParams.get("name") || "You";
-  const role = searchParams.get("role") || "guest";
+  const role = searchParams.get("role") || "host";
   const isHost = role === "host" || role === "admin";
   const initialTitle = searchParams.get("title") || "Sales meeting";
   const isInstant = searchParams.get("instant") === "1";
   const initialMic = searchParams.get("mic") !== "0";
-  const initialCam = searchParams.get("cam") !== "0";
+  const initialCam = searchParams.get("cam") === "1"; // Default camera off as in screenshot
 
   // UI States
   const [layout, setLayout] = useState<"gallery" | "speaker">("gallery");
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [isPanelOpen, setIsPanelOpen] = useState(true);
-  const [activeTab, setActiveTab] = useState<"people" | "chat" | "notes">("people");
+  const [activeTab, setActiveTab] = useState<"people" | "chat" | "notes" | "polls">("people");
   const [unreadChatCount, setUnreadChatCount] = useState(0);
-  const [isReadyCardOpen, setIsReadyCardOpen] = useState(isInstant || isHost);
+  const [isReadyCardOpen, setIsReadyCardOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [originUrl, setOriginUrl] = useState("");
+
+  // Recording State
+  const [isRecording, setIsRecording] = useState(true);
+  const [isRecordingPaused, setIsRecordingPaused] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
 
   const isPanelOpenRef = useRef(isPanelOpen);
   isPanelOpenRef.current = isPanelOpen;
@@ -85,6 +92,12 @@ function MeetingRoomContent() {
     chatMessages,
     floatingEmojis,
     isLocked,
+    toggleLock,
+    muteAll,
+    isHandRaised,
+    toggleHand,
+    lowerParticipantHand,
+    lowerAllHands,
     toggleMic,
     toggleCam,
     toggleScreenShare,
@@ -93,6 +106,7 @@ function MeetingRoomContent() {
     sendReaction,
     broadcastData,
     registerWhiteboardListener,
+    registerPollListener,
   } = useLiveKitRoom({
     mid,
     userName: initialName,
@@ -104,6 +118,15 @@ function MeetingRoomContent() {
     onShowToast: showToast,
     onIncomingChatMessage: handleIncomingChatMessage,
   });
+
+  // Recording timer
+  useEffect(() => {
+    if (!isRecording || isRecordingPaused) return;
+    const interval = setInterval(() => {
+      setRecordSeconds((s) => s + 1);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isRecording, isRecordingPaused]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -125,7 +148,7 @@ function MeetingRoomContent() {
           role: isHost ? "host" : "guest",
           is_muted: isMicOn ? 0 : 1,
           is_camera_off: isCameraOn ? 0 : 1,
-          hand_raised: 0,
+          hand_raised: isHandRaised ? 1 : 0,
         }),
       }).catch(() => {});
     };
@@ -133,7 +156,7 @@ function MeetingRoomContent() {
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 15000);
     return () => clearInterval(interval);
-  }, [mid, initialName, isHost, isMicOn, isCameraOn, roomRef]);
+  }, [mid, initialName, isHost, isMicOn, isCameraOn, isHandRaised, roomRef]);
 
   // Reset unread count whenever user is actively viewing chat
   useEffect(() => {
@@ -143,7 +166,7 @@ function MeetingRoomContent() {
   }, [isPanelOpen, activeTab]);
 
   // Handle panel tab changes
-  const handleToggleTab = (tab: "people" | "chat" | "notes") => {
+  const handleToggleTab = (tab: "people" | "chat" | "notes" | "polls") => {
     if (isPanelOpen && activeTab === tab) {
       setIsPanelOpen(false);
     } else {
@@ -155,12 +178,57 @@ function MeetingRoomContent() {
     }
   };
 
-  const handleSidePanelTabChange = (tab: "people" | "chat" | "notes") => {
+  const handleSidePanelTabChange = (tab: "people" | "chat" | "notes" | "polls") => {
     setActiveTab(tab);
     if (tab === "chat") {
       setUnreadChatCount(0);
     }
   };
+
+  // Real participants only (from LiveKit room)
+  const realParticipants = useMemo(() => {
+    const localLive = participants.find((p) => p.isLocal);
+    const remoteLive = participants.filter((p) => !p.isLocal);
+
+    // Update me participant
+    const meParticipant: ParticipantUI = localLive
+      ? {
+          ...localLive,
+          name: initialName || "You",
+          cam: isCameraOn,
+          mic: isMicOn,
+          hand: isHandRaised,
+          isHost: isHost,
+          status: "Just now",
+        }
+      : {
+          id: "me",
+          userId: "user_me",
+          name: initialName || "You",
+          rawName: initialName || "You",
+          isLocal: true,
+          isHost: isHost,
+          mic: isMicOn,
+          cam: isCameraOn,
+          avatar: "/img/avatars/a1.svg",
+          hand: isHandRaised,
+          status: "Just now",
+        };
+
+    const combined = [meParticipant, ...remoteLive];
+    return getOrderedParticipants(combined, pinnedId);
+  }, [
+    participants,
+    initialName,
+    isCameraOn,
+    isMicOn,
+    isHandRaised,
+    isHost,
+    pinnedId,
+  ]);
+
+  // Active speaker from LiveKit
+  const currentSpeakerId = activeSpeakerId;
 
   // Participant actions from side panel
   const handleToggleParticipantMic = (p: ParticipantUI) => {
@@ -207,6 +275,22 @@ function MeetingRoomContent() {
     }
   };
 
+  const handleLowerParticipantHand = (p: ParticipantUI) => {
+    lowerParticipantHand(p.userId);
+  };
+
+  const handleLowerAllHands = () => {
+    lowerAllHands();
+  };
+
+  const handleMuteAll = () => {
+    muteAll();
+  };
+
+  const handleToggleLock = () => {
+    toggleLock();
+  };
+
   const handleKickParticipant = (p: ParticipantUI) => {
     if (!isHost || p.isLocal) return;
     if (confirm(`Remove ${p.name} from the meeting?`)) {
@@ -249,6 +333,7 @@ function MeetingRoomContent() {
         title={initialTitle}
         formattedMid={formattedMid}
         isLocked={isLocked}
+        isRecording={isRecording}
         layout={layout}
         onLayoutChange={setLayout}
         isWhiteboardActive={isWhiteboardActive}
@@ -270,8 +355,8 @@ function MeetingRoomContent() {
           {!isWhiteboardActive ? (
             <StageView
               layout={layout}
-              participants={participants}
-              activeSpeakerId={activeSpeakerId}
+              participants={realParticipants}
+              activeSpeakerId={currentSpeakerId}
               pinnedId={pinnedId}
               onTogglePin={(id) => setPinnedId(pinnedId === id ? null : id)}
               isScreenSharing={isScreenSharing}
@@ -307,13 +392,31 @@ function MeetingRoomContent() {
             onToggleScreenShare={toggleScreenShare}
             isWhiteboardActive={isWhiteboardActive}
             onToggleWhiteboard={() => toggleWhiteboard()}
-            participantCount={participants.length}
+            participantCount={realParticipants.length}
             unreadChatCount={unreadChatCount}
             isPanelOpen={isPanelOpen}
             activeTab={activeTab}
             onToggleTab={handleToggleTab}
             onSendReaction={sendReaction}
             onLeaveMeeting={handleLeaveMeeting}
+            isRecording={isRecording}
+            isRecordingPaused={isRecordingPaused}
+            recordSeconds={recordSeconds}
+            onTogglePauseRecording={() => setIsRecordingPaused((p) => !p)}
+            onStopRecording={() => setIsRecording(false)}
+            isHandRaised={isHandRaised}
+            onToggleHand={() => {
+              toggleHand();
+              if (!isHandRaised) sendReaction("✋");
+            }}
+            layout={layout}
+            onToggleLayout={() => setLayout((l) => (l === "gallery" ? "speaker" : "gallery"))}
+            onOpenInfo={() => {
+              handleCopyLink();
+              setIsReadyCardOpen(true);
+            }}
+            isLocked={isLocked}
+            onToggleLock={handleToggleLock}
           />
 
           {/* Bottom Left Bar */}
@@ -341,18 +444,27 @@ function MeetingRoomContent() {
           activeTab={activeTab}
           onChangeTab={handleSidePanelTabChange}
           meetingTitle={initialTitle}
-          participantCount={participants.length}
+          participantCount={realParticipants.length}
           unreadChatCount={unreadChatCount}
         >
           {activeTab === "people" && (
             <section className="pane active" data-pane="people">
               <ParticipantsTab
-                participants={participants}
+                participants={realParticipants}
                 isHost={isHost}
+                isLocked={isLocked}
                 currentUserId={roomRef.current?.localParticipant.identity || "user_me"}
                 onToggleCam={handleToggleParticipantCam}
                 onToggleMic={handleToggleParticipantMic}
                 onKick={handleKickParticipant}
+                onLowerHand={handleLowerParticipantHand}
+                onLowerAllHands={handleLowerAllHands}
+                onMuteAll={handleMuteAll}
+                onToggleLock={handleToggleLock}
+                onInvite={() => {
+                  handleCopyLink();
+                  setIsReadyCardOpen(true);
+                }}
               />
             </section>
           )}
@@ -361,7 +473,7 @@ function MeetingRoomContent() {
             <section className="pane active" data-pane="chat">
               <ChatTab
                 messages={chatMessages}
-                participants={participants}
+                participants={realParticipants}
                 currentUserId={roomRef.current?.localParticipant.identity || "user_me"}
                 onSendMessage={(text, toUserId) => sendChatMessage(text, toUserId)}
               />
@@ -371,6 +483,19 @@ function MeetingRoomContent() {
           {activeTab === "notes" && (
             <section className="pane active" data-pane="notes">
               <NotesTab notes={notes} onChangeNotes={setNotes} />
+            </section>
+          )}
+
+          {activeTab === "polls" && (
+            <section className="pane active" data-pane="polls">
+              <PollsTab
+                meetingId={mid}
+                userId={roomRef.current?.localParticipant.identity || "user_me"}
+                userName={initialName}
+                isHost={isHost}
+                onBroadcastPollUpdate={() => broadcastData("poll_update", {})}
+                registerPollListener={registerPollListener}
+              />
             </section>
           )}
         </SidePanel>
@@ -403,22 +528,20 @@ function MeetingRoomContent() {
   );
 }
 
-export default function MeetingPage() {
+export default function MeetingRoomPage() {
   return (
     <Suspense
       fallback={
         <div
           style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            height: "100vh",
-            background: "#1E1F20",
+            minHeight: "100vh",
+            display: "grid",
+            placeItems: "center",
+            background: "#0c1527",
             color: "#fff",
-            fontSize: "16px",
           }}
         >
-          Loading Wetroo Meet…
+          Loading meeting...
         </div>
       }
     >

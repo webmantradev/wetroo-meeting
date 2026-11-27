@@ -117,6 +117,44 @@ export async function ensureDatabaseSchema() {
         INDEX (\`meeting_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    // 6. Polls Table
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`polls\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`meeting_id\` VARCHAR(32) NOT NULL,
+        \`question\` VARCHAR(500) NOT NULL,
+        \`creator_id\` VARCHAR(100) NOT NULL,
+        \`creator_name\` VARCHAR(100) NOT NULL,
+        \`is_open\` TINYINT(1) DEFAULT 1,
+        \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX (\`meeting_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 7. Poll Options Table
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`poll_options\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`poll_id\` INT NOT NULL,
+        \`opt_index\` INT NOT NULL,
+        \`option_text\` VARCHAR(255) NOT NULL,
+        INDEX (\`poll_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 8. Poll Votes Table
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`poll_votes\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`poll_id\` INT NOT NULL,
+        \`user_id\` VARCHAR(100) NOT NULL,
+        \`opt_index\` INT NOT NULL,
+        \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY \`unique_vote\` (\`poll_id\`, \`user_id\`),
+        INDEX (\`poll_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
   } catch (err) {
     console.warn("Schema initialization check notice:", err);
   }

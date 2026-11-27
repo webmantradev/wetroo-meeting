@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ParticipantUI } from "@/hooks/useLiveKitRoom";
 import { ParticipantTile } from "./ParticipantTile";
 
@@ -29,6 +29,7 @@ export function StageView({
 }: StageViewProps) {
   const shareVideoRef = useRef<HTMLVideoElement | null>(null);
   const isScreenViewActive = isScreenSharing || Boolean(screenTrack);
+  const [page, setPage] = useState(0);
 
   const attachTrack = React.useCallback((el: HTMLVideoElement | null, track: any) => {
     if (!el) return;
@@ -76,9 +77,18 @@ export function StageView({
   }
   const speakerOthers = participants.filter((p) => p !== speakerMain);
 
-  // Column calculation for gallery grid
+  // Gallery paging (15 items per page in 3 rows × 5 columns)
+  const perPage = participants.length > 8 ? 15 : participants.length;
+  const totalPages = Math.max(1, Math.ceil(participants.length / perPage));
+  const currentPage = Math.min(page, totalPages - 1);
+
+  const displayedParticipants =
+    participants.length > 8
+      ? participants.slice(currentPage * perPage, (currentPage + 1) * perPage)
+      : participants;
+
   const cols =
-    participants.length === 1
+    participants.length <= 1
       ? 1
       : participants.length === 2
       ? 2
@@ -86,7 +96,9 @@ export function StageView({
       ? 2
       : participants.length <= 6
       ? 3
-      : 4;
+      : participants.length <= 8
+      ? 4
+      : 5;
 
   if (isScreenViewActive) {
     return (
@@ -153,7 +165,7 @@ export function StageView({
         </>
       ) : (
         <div className="grid" id="grid" style={{ "--cols": cols } as React.CSSProperties}>
-          {participants.map((p) => (
+          {displayedParticipants.map((p) => (
             <ParticipantTile
               key={p.id}
               participant={p}
@@ -164,7 +176,41 @@ export function StageView({
           ))}
         </div>
       )}
-      <div className="pager" id="pager" style={{ visibility: "hidden" }}></div>
+
+      {/* Pager controls */}
+      <div
+        className="pager"
+        id="pager"
+        style={{ visibility: totalPages > 1 ? "visible" : "hidden" }}
+      >
+        <button
+          type="button"
+          className="pg"
+          id="pgPrev"
+          aria-label="Previous page"
+          disabled={currentPage === 0}
+          onClick={() => setPage((p) => Math.max(0, p - 1))}
+        >
+          <svg className="ic ic-sm">
+            <use href="#i-chev-l"></use>
+          </svg>
+        </button>
+        <span id="pgText">
+          {currentPage + 1} / {totalPages}
+        </span>
+        <button
+          type="button"
+          className="pg"
+          id="pgNext"
+          aria-label="Next page"
+          disabled={currentPage >= totalPages - 1}
+          onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+        >
+          <svg className="ic ic-sm">
+            <use href="#i-chev-r"></use>
+          </svg>
+        </button>
+      </div>
     </section>
   );
 }

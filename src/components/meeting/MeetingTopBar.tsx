@@ -23,7 +23,7 @@ export function MeetingTopBar({
   title,
   formattedMid,
   isLocked,
-  isRecording,
+  isRecording = true,
   layout,
   onLayoutChange,
   isWhiteboardActive,
@@ -139,8 +139,8 @@ export function MeetingTopBar({
 
         <div className="me-chip">
           <img id="meAvatar" src="/img/avatars/a1.svg" alt="" />
-          <span id="meName">{userName}</span>
-          <em id="meRole">{isHost ? "Host" : "Guest"}</em>
+          <span id="meName">{userName || "You"}</span>
+          <em id="meRole">{isHost ? "HOST" : "GUEST"}</em>
         </div>
       </div>
     </header>

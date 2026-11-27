@@ -1,148 +1,452 @@
 "use client";
 
-import React from "react";
+import React, { useState, useMemo } from "react";
 import { ParticipantUI } from "@/hooks/useLiveKitRoom";
 
 interface ParticipantsTabProps {
   participants: ParticipantUI[];
   isHost: boolean;
+  isLocked?: boolean;
   currentUserId: string;
   onToggleCam: (p: ParticipantUI) => void;
   onToggleMic: (p: ParticipantUI) => void;
   onKick: (p: ParticipantUI) => void;
+  onLowerHand?: (p: ParticipantUI) => void;
+  onLowerAllHands?: () => void;
+  onMuteAll?: () => void;
+  onInvite?: () => void;
+  onToggleLock?: () => void;
 }
 
 export function ParticipantsTab({
   participants,
   isHost,
+  isLocked = false,
   currentUserId,
   onToggleCam,
   onToggleMic,
   onKick,
+  onLowerHand,
+  onLowerAllHands,
+  onMuteAll,
+  onInvite,
+  onToggleLock,
 }: ParticipantsTabProps) {
+  const [query, setQuery] = useState("");
+  const [isSortedAZ, setIsSortedAZ] = useState(false);
+  const [filter, setFilter] = useState<"all" | "hand" | "unmuted" | "camoff">("all");
+  const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [openMenuParticipantId, setOpenMenuParticipantId] = useState<string | null>(null);
+
+  // Raised hands count
+  const raisedHandsCount = useMemo(() => {
+    return participants.filter((p) => p.hand).length;
+  }, [participants]);
+
+  // Filtered and sorted list
+  const filteredParticipants = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    let list = participants.filter((p) => {
+      if (q) {
+        const matchesName = p.name.toLowerCase().includes(q);
+        const matchesMe = p.isLocal && "me".includes(q);
+        if (!matchesName && !matchesMe) return false;
+      }
+      if (filter === "hand") return p.hand;
+      if (filter === "unmuted") return p.mic;
+      if (filter === "camoff") return !p.cam;
+      return true;
+    });
+
+    const me = list.find((p) => p.isLocal);
+    const others = list.filter((p) => !p.isLocal);
+
+    others.sort((a, b) => {
+      const aHand = a.hand ? 1 : 0;
+      const bHand = b.hand ? 1 : 0;
+      if (aHand !== bHand) return bHand - aHand;
+      if (isSortedAZ) {
+        return a.name.localeCompare(b.name);
+      }
+      return 0;
+    });
+
+    return me ? [me, ...others] : others;
+  }, [participants, query, filter, isSortedAZ]);
+
+  const handleExportAttendees = () => {
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      ["Name,Role,Status,Mic,Camera"]
+        .concat(
+          participants.map(
+            (p) =>
+              `"${p.name}","${p.isHost ? "Host" : p.cohost ? "Co-host" : "Guest"}","${p.status || ""}","${
+                p.mic ? "Unmuted" : "Muted"
+              }","${p.cam ? "On" : "Off"}"`
+          )
+        )
+        .join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `attendees-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setShowActionsMenu(false);
+  };
+
   return (
-    <ul className="pp-list scroll" id="ppList">
-      {participants.length === 0 ? (
-        <li className="pp-empty">No participants yet.</li>
-      ) : (
-        participants.map((p) => {
-          const micClass = p.mic ? "mic-on" : "mic-off";
-          const micIcon = p.mic ? "mic" : "mic-off";
-          const micTitle = p.isLocal
-            ? p.mic
-              ? "Mute my microphone"
-              : "Unmute my microphone"
-            : p.mic
-            ? isHost
-              ? `Mute ${p.name}`
-              : `${p.name} is speaking (click to mute for you)`
-            : `Ask ${p.name} to unmute`;
+    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      {/* Top Search & Filter Bar */}
+      <div className="pp-tools">
+        <div className="input-wrap grow">
+          <input
+            className="input"
+            id="ppSearch"
+            placeholder="Search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <svg className="ic ic-sm srch">
+            <use href="#i-search"></use>
+          </svg>
+        </div>
 
-          const camClass = p.cam ? "cam-on" : "cam-off";
-          const camIcon = p.cam ? "video" : "video-off";
-          const camTitle = p.isLocal
-            ? p.cam
-              ? "Turn off my camera"
-              : "Turn on my camera"
-            : p.cam
-            ? isHost
-              ? `Ask ${p.name} to turn off camera`
-              : `${p.name}'s camera is on`
-            : `Ask ${p.name} to turn on camera`;
+        <button
+          type="button"
+          className={`icon-btn bordered ${isSortedAZ ? "on" : ""}`}
+          id="ppSort"
+          data-tip={isSortedAZ ? "Sorted A-Z" : "Sort A-Z"}
+          onClick={() => setIsSortedAZ(!isSortedAZ)}
+        >
+          <svg className="ic ic-sm">
+            <use href="#i-sort"></use>
+          </svg>
+        </button>
 
-          return (
-            <li key={p.id} className="pp" data-id={p.id}>
-              <span className="avatar">
-                <img src={p.avatar} alt="" />
-              </span>
-              <div className="pp-info">
-                <b>
-                  {p.name}{" "}
-                  {p.isHost ? (
-                    <span
-                      className="tag"
-                      style={{
-                        background: "#EEF2FF",
-                        color: "#2F6BFF",
-                        fontSize: "10px",
-                        fontWeight: 700,
-                        padding: "2px 6px",
-                        borderRadius: "4px",
-                        marginLeft: "6px",
-                      }}
-                    >
-                      Host
-                    </span>
-                  ) : (
-                    <span
-                      className="tag"
-                      style={{
-                        background: "#F1F5F9",
-                        color: "#64748B",
-                        fontSize: "10px",
-                        fontWeight: 600,
-                        padding: "2px 6px",
-                        borderRadius: "4px",
-                        marginLeft: "6px",
-                      }}
-                    >
-                      Guest
-                    </span>
-                  )}
-                </b>
-                <small>
-                  {p.isLocal
-                    ? p.isHost
-                      ? "Host · You"
-                      : "Guest · You"
-                    : p.isHost
-                    ? "Meeting Host"
-                    : "Participant"}
-                </small>
-              </div>
-              <div className="pp-act" style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+        <div className="d-wrap">
+          <button
+            type="button"
+            className={`icon-btn bordered ${filter !== "all" ? "on" : ""}`}
+            id="ppFilterBtn"
+            data-tip="Filter"
+            onClick={() => setShowFilterMenu(!showFilterMenu)}
+          >
+            <svg className="ic ic-sm">
+              <use href="#i-filter"></use>
+            </svg>
+          </button>
+
+          {showFilterMenu && (
+            <div className="menu" id="ppFilter" style={{ right: 0 }}>
+              <button
+                type="button"
+                className={filter === "all" ? "on" : ""}
+                onClick={() => {
+                  setFilter("all");
+                  setShowFilterMenu(false);
+                }}
+              >
+                Everyone
+              </button>
+              <button
+                type="button"
+                className={filter === "hand" ? "on" : ""}
+                onClick={() => {
+                  setFilter("hand");
+                  setShowFilterMenu(false);
+                }}
+              >
+                Hand raised
+              </button>
+              <button
+                type="button"
+                className={filter === "unmuted" ? "on" : ""}
+                onClick={() => {
+                  setFilter("unmuted");
+                  setShowFilterMenu(false);
+                }}
+              >
+                Unmuted
+              </button>
+              <button
+                type="button"
+                className={filter === "camoff" ? "on" : ""}
+                onClick={() => {
+                  setFilter("camoff");
+                  setShowFilterMenu(false);
+                }}
+              >
+                Camera off
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Raised Hands Bar */}
+      {raisedHandsCount > 0 && (
+        <div className="pp-sec" id="ppHands">
+          <span>
+            {raisedHandsCount} raised hand{raisedHandsCount > 1 ? "s" : ""}
+          </span>
+          <button
+            type="button"
+            id="lowerAll"
+            onClick={() => {
+              if (onLowerAllHands) onLowerAllHands();
+            }}
+          >
+            Lower all
+          </button>
+        </div>
+      )}
+
+      {/* Participants List */}
+      <ul className="pp-list scroll" id="ppList" style={{ flex: 1, overflowY: "auto" }}>
+        {filteredParticipants.length === 0 ? (
+          <li className="pp-empty">
+            No one matches &ldquo;{query || filter}&rdquo;.
+          </li>
+        ) : (
+          filteredParticipants.map((p) => {
+            const isMenuOpen = openMenuParticipantId === p.id;
+            return (
+              <li key={p.id} className="pp" data-id={p.id}>
+                <span className="avatar">
+                  <img src={p.avatar} alt="" loading="lazy" />
+                </span>
+
+                <div className="pp-info">
+                  <b>
+                    {p.isLocal ? "Me" : p.name}{" "}
+                    {p.isHost ? (
+                      <span className="tag">HOST</span>
+                    ) : p.cohost ? (
+                      <span className="tag co">CO-HOST</span>
+                    ) : null}
+                  </b>
+                  <small>{p.status || (p.isLocal ? "Just now" : "Joined recently")}</small>
+                </div>
+
+                {p.hand && (
+                  <span className="pp-hand" title="Hand raised">
+                    ✋
+                  </span>
+                )}
+
                 <button
                   type="button"
-                  className={`pp-btn pp-cam ${camClass}`}
-                  title={camTitle}
-                  data-id={p.id}
+                  className={`pp-btn pp-cam ${p.cam ? "cam-on" : "cam-off"}`}
+                  title={
+                    p.isLocal
+                      ? p.cam
+                        ? "Turn off camera"
+                        : "Turn on camera"
+                      : p.cam
+                      ? isHost
+                        ? `Ask ${p.name} to turn off camera`
+                        : `${p.name}'s camera is on`
+                      : `Ask ${p.name} to turn on camera`
+                  }
                   onClick={() => onToggleCam(p)}
                 >
                   <svg className="ic ic-sm">
-                    <use href={`#i-${camIcon}`}></use>
+                    <use href={`#i-${p.cam ? "video" : "video-off"}`}></use>
                   </svg>
                 </button>
+
+                <div className="d-wrap">
+                  <button
+                    type="button"
+                    className="pp-btn pp-more"
+                    aria-label="More"
+                    onClick={() =>
+                      setOpenMenuParticipantId(isMenuOpen ? null : p.id)
+                    }
+                  >
+                    <svg className="ic ic-sm">
+                      <use href="#i-more-v"></use>
+                    </svg>
+                  </button>
+
+                  {isMenuOpen && (
+                    <div className="menu up" style={{ right: 0 }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleMic(p);
+                          setOpenMenuParticipantId(null);
+                        }}
+                      >
+                        <svg className="ic ic-sm">
+                          <use href={p.mic ? "#i-mic-off" : "#i-mic"}></use>
+                        </svg>
+                        {p.isLocal
+                          ? p.mic
+                            ? "Mute microphone"
+                            : "Unmute microphone"
+                          : p.mic
+                          ? isHost
+                            ? "Mute"
+                            : "Mute for yourself"
+                          : "Ask to unmute"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onToggleCam(p);
+                          setOpenMenuParticipantId(null);
+                        }}
+                      >
+                        <svg className="ic ic-sm">
+                          <use href={p.cam ? "#i-video-off" : "#i-video"}></use>
+                        </svg>
+                        {p.isLocal
+                          ? p.cam
+                            ? "Turn off camera"
+                            : "Turn on camera"
+                          : p.cam
+                          ? isHost
+                            ? "Ask to stop video"
+                            : "Camera is on"
+                          : "Ask to start video"}
+                      </button>
+
+                      {p.hand && onLowerHand && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onLowerHand(p);
+                            setOpenMenuParticipantId(null);
+                          }}
+                        >
+                          Lower hand
+                        </button>
+                      )}
+
+                      {!p.isLocal && isHost && (
+                        <button
+                          type="button"
+                          className="danger"
+                          onClick={() => {
+                            onKick(p);
+                            setOpenMenuParticipantId(null);
+                          }}
+                        >
+                          <svg className="ic ic-sm">
+                            <use href="#i-user-x"></use>
+                          </svg>
+                          Remove from meeting
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
 
                 <button
                   type="button"
-                  className={`pp-btn pp-mic ${micClass}`}
-                  title={micTitle}
-                  data-id={p.id}
+                  className={`pp-btn pp-mic ${p.mic ? "mic-on" : "mic-off"}`}
+                  title={
+                    p.isLocal
+                      ? p.mic
+                        ? "Mute microphone"
+                        : "Unmute microphone"
+                      : p.mic
+                      ? isHost
+                        ? `Mute ${p.name}`
+                        : `Mute ${p.name} for yourself`
+                      : `Ask ${p.name} to unmute`
+                  }
                   onClick={() => onToggleMic(p)}
                 >
                   <svg className="ic ic-sm">
-                    <use href={`#i-${micIcon}`}></use>
+                    <use href={`#i-${p.mic ? "mic" : "mic-off"}`}></use>
                   </svg>
                 </button>
+              </li>
+            );
+          })
+        )}
+      </ul>
 
-                {isHost && !p.isLocal && (
-                  <button
-                    type="button"
-                    className="pp-btn pp-kick"
-                    title="Remove from meeting"
-                    style={{ color: "#EF3B4F" }}
-                    onClick={() => onKick(p)}
-                  >
-                    <svg className="ic ic-sm">
-                      <use href="#i-user-x"></use>
-                    </svg>
-                  </button>
-                )}
-              </div>
-            </li>
-          );
-        })
-      )}
-    </ul>
+      {/* Footer Actions */}
+      <div className="pp-foot">
+        <button
+          type="button"
+          id="inviteBtn"
+          onClick={() => {
+            if (onInvite) onInvite();
+          }}
+        >
+          <svg className="ic">
+            <use href="#i-user-plus"></use>
+          </svg>
+          Invite User
+        </button>
+
+        <button
+          type="button"
+          id="muteAll"
+          onClick={() => {
+            if (onMuteAll) onMuteAll();
+          }}
+        >
+          <svg className="ic">
+            <use href="#i-mic-off"></use>
+          </svg>
+          Mute All
+        </button>
+
+        <div className="d-wrap">
+          <button
+            type="button"
+            id="actionsBtn"
+            onClick={() => setShowActionsMenu(!showActionsMenu)}
+          >
+            <svg className="ic">
+              <use href="#i-more-v"></use>
+            </svg>
+            Actions
+          </button>
+
+          {showActionsMenu && (
+            <div className="menu up" id="actionsMenu">
+              <button
+                type="button"
+                id="actLowerAllHands"
+                onClick={() => {
+                  if (onLowerAllHands) onLowerAllHands();
+                  setShowActionsMenu(false);
+                }}
+              >
+                Lower all hands
+              </button>
+              <button
+                type="button"
+                id="actLockMeeting"
+                onClick={() => {
+                  if (onToggleLock) onToggleLock();
+                  setShowActionsMenu(false);
+                }}
+              >
+                {isLocked ? "Unlock meeting" : "Lock meeting"}
+              </button>
+              <button
+                type="button"
+                id="actExportAttendees"
+                onClick={handleExportAttendees}
+              >
+                Download attendee list
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -21,6 +21,8 @@ export interface ParticipantUI {
   cam: boolean;
   avatar: string;
   hand: boolean;
+  status?: string;
+  cohost?: boolean;
   camTrack?: any;
 }
 
@@ -73,9 +75,26 @@ export function useLiveKitRoom({
   const [chatMessages, setChatMessages] = useState<ChatMessageRecord[]>([]);
   const [floatingEmojis, setFloatingEmojis] = useState<{ id: string; emoji: string; left: number }[]>([]);
   const [isLocked, setIsLocked] = useState(false);
+  const isLockedRef = useRef(false);
+  isLockedRef.current = isLocked;
+
+  // Hand tracking state
+  const [raisedHands, setRaisedHands] = useState<Record<string, boolean>>({});
+  const raisedHandsRef = useRef<Record<string, boolean>>({});
+  const [isHandRaised, setIsHandRaised] = useState(false);
+  const isHandRaisedRef = useRef(false);
+  isHandRaisedRef.current = isHandRaised;
 
   // Listener callbacks for Whiteboard DataChannel
   const whiteboardListenersRef = useRef<((action: WhiteboardAction) => void)[]>([]);
+  const pollListenersRef = useRef<(() => void)[]>([]);
+
+  const registerPollListener = useCallback((cb: () => void) => {
+    pollListenersRef.current.push(cb);
+    return () => {
+      pollListenersRef.current = pollListenersRef.current.filter((l) => l !== cb);
+    };
+  }, []);
 
   // Function refs
   const onKickSelfRef = useRef(onKickSelf);
@@ -127,7 +146,7 @@ export function useLiveKitRoom({
       mic: isMicOnRef.current,
       cam: isCameraOnRef.current,
       avatar: "/img/avatars/a1.svg",
-      hand: false,
+      hand: Boolean(raisedHandsRef.current[local?.identity || "user_me"] || isHandRaisedRef.current),
       camTrack: localCamPub?.track,
     });
 
@@ -155,7 +174,7 @@ export function useLiveKitRoom({
         mic: hasMic,
         cam: hasCam,
         avatar: `/img/avatars/a${avatarNum}.svg`,
-        hand: false,
+        hand: Boolean(raisedHandsRef.current[p.identity]),
         camTrack: camPub?.track,
       });
     });
@@ -237,6 +256,8 @@ export function useLiveKitRoom({
 
             if (topic === "whiteboard") {
               whiteboardListenersRef.current.forEach((cb) => cb(data));
+            } else if (topic === "poll_update") {
+              pollListenersRef.current.forEach((cb) => cb());
             } else if (topic === "whiteboard_toggle") {
               setIsWhiteboardActive(Boolean(data.active));
               if (typeof data.collaborative === "boolean") {
@@ -254,14 +275,53 @@ export function useLiveKitRoom({
               setTimeout(() => {
                 setFloatingEmojis((prev) => prev.filter((item) => item.id !== id));
               }, 2500);
-            } else if (topic === "mute_command") {
-              if (String(data.targetId) === String(room.localParticipant.identity) || data.targetId === "all") {
+            } else if (topic === "mute_command" || topic === "mute_all_command") {
+              if (data.targetId === "all" || topic === "mute_all_command") {
+                if (!isHost) {
+                  room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+                  setIsMicOn(false);
+                  isMicOnRef.current = false;
+                  syncParticipantsRef.current?.();
+                  onShowToastRef.current("The host muted all participants");
+                }
+              } else if (String(data.targetId) === String(room.localParticipant.identity)) {
                 room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
                 setIsMicOn(false);
                 isMicOnRef.current = false;
                 syncParticipantsRef.current?.();
                 onShowToastRef.current("The host muted your microphone");
               }
+            } else if (topic === "hand_state") {
+              const uId = String(data.userId);
+              const isH = Boolean(data.hand);
+              raisedHandsRef.current[uId] = isH;
+              setRaisedHands({ ...raisedHandsRef.current });
+              syncParticipantsRef.current?.();
+              if (isH) {
+                onShowToastRef.current(`${data.name || "A participant"} raised hand ✋`);
+              }
+            } else if (topic === "lower_hand_command") {
+              const myId = String(room.localParticipant.identity);
+              if (String(data.targetId) === myId || data.targetId === "all") {
+                setIsHandRaised(false);
+                isHandRaisedRef.current = false;
+                raisedHandsRef.current[myId] = false;
+                setRaisedHands({ ...raisedHandsRef.current });
+                syncParticipantsRef.current?.();
+                onShowToastRef.current("The host lowered your hand");
+              }
+            } else if (topic === "lower_all_hands") {
+              raisedHandsRef.current = {};
+              setRaisedHands({});
+              setIsHandRaised(false);
+              isHandRaisedRef.current = false;
+              syncParticipantsRef.current?.();
+              onShowToastRef.current("All hands have been lowered");
+            } else if (topic === "lock_state") {
+              const locked = Boolean(data.locked);
+              setIsLocked(locked);
+              isLockedRef.current = locked;
+              onShowToastRef.current(locked ? "The host locked the meeting" : "The host unlocked the meeting");
             } else if (topic === "unmute_request") {
               if (String(data.targetId) === String(room.localParticipant.identity)) {
                 if (confirm(`${data.from || "A participant"} requested you to unmute your microphone. Unmute now?`)) {
@@ -516,6 +576,103 @@ export function useLiveKitRoom({
     [broadcastData]
   );
 
+  // Hand controls
+  const toggleHand = useCallback(
+    (forceState?: boolean) => {
+      const room = roomRef.current;
+      const localId = room?.localParticipant?.identity || "user_me";
+      const next = typeof forceState === "boolean" ? forceState : !isHandRaisedRef.current;
+      setIsHandRaised(next);
+      isHandRaisedRef.current = next;
+      raisedHandsRef.current[localId] = next;
+      setRaisedHands({ ...raisedHandsRef.current });
+
+      broadcastData("hand_state", {
+        userId: localId,
+        hand: next,
+        name: userName,
+      });
+      syncParticipantsRef.current?.();
+      onShowToastRef.current(next ? "Your hand is raised" : "Hand lowered");
+    },
+    [broadcastData, userName]
+  );
+
+  const lowerParticipantHand = useCallback(
+    (targetUserId: string) => {
+      const room = roomRef.current;
+      const localId = room?.localParticipant?.identity || "user_me";
+      if (targetUserId === localId || targetUserId === "me") {
+        toggleHand(false);
+        return;
+      }
+      raisedHandsRef.current[targetUserId] = false;
+      setRaisedHands({ ...raisedHandsRef.current });
+      broadcastData("lower_hand_command", { targetId: targetUserId, from: userName });
+      syncParticipantsRef.current?.();
+      onShowToastRef.current("Participant's hand lowered");
+    },
+    [broadcastData, toggleHand, userName]
+  );
+
+  const lowerAllHands = useCallback(() => {
+    raisedHandsRef.current = {};
+    setRaisedHands({});
+    setIsHandRaised(false);
+    isHandRaisedRef.current = false;
+    broadcastData("lower_all_hands", { from: userName });
+    syncParticipantsRef.current?.();
+    onShowToastRef.current("All hands lowered");
+  }, [broadcastData, userName]);
+
+  // Mute All controls
+  const muteAll = useCallback(() => {
+    const room = roomRef.current;
+    if (!room) return;
+
+    broadcastData("mute_command", { targetId: "all", from: userName });
+    broadcastData("mute_all_command", { from: userName });
+
+    // If host is alone in room, mute local mic as well so host sees immediate feedback
+    const remoteCount = room.remoteParticipants?.size || 0;
+    if (remoteCount === 0 && isMicOnRef.current) {
+      room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+      setIsMicOn(false);
+      isMicOnRef.current = false;
+      broadcastData("participant_state", { userId: room.localParticipant.identity, mic: false, cam: isCameraOnRef.current });
+      syncParticipantsRef.current?.();
+    }
+    onShowToastRef.current("All participants muted");
+  }, [broadcastData, userName]);
+
+  // Lock Meeting controls
+  const toggleLock = useCallback(async () => {
+    const next = !isLockedRef.current;
+    setIsLocked(next);
+    isLockedRef.current = next;
+
+    try {
+      await fetch("/api/meetings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "lock",
+          mid,
+          locked: next,
+        }),
+      });
+
+      broadcastData("lock_state", { locked: next, from: userName });
+      onShowToastRef.current(next ? "Meeting locked - new attendees cannot join" : "Meeting unlocked");
+      return next;
+    } catch (e) {
+      console.error("Failed to toggle lock:", e);
+      setIsLocked(!next);
+      isLockedRef.current = !next;
+      return !next;
+    }
+  }, [mid, userName, broadcastData]);
+
   return {
     roomRef,
     roomState,
@@ -531,6 +688,12 @@ export function useLiveKitRoom({
     chatMessages,
     floatingEmojis,
     isLocked,
+    toggleLock,
+    muteAll,
+    isHandRaised,
+    toggleHand,
+    lowerParticipantHand,
+    lowerAllHands,
     toggleMic,
     toggleCam,
     toggleScreenShare,
@@ -539,5 +702,6 @@ export function useLiveKitRoom({
     sendReaction,
     broadcastData,
     registerWhiteboardListener,
+    registerPollListener,
   };
 }

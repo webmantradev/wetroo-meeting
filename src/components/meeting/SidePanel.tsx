@@ -5,8 +5,8 @@ import React from "react";
 interface SidePanelProps {
   isOpen: boolean;
   onClose: () => void;
-  activeTab: "people" | "chat" | "notes";
-  onChangeTab: (tab: "people" | "chat" | "notes") => void;
+  activeTab: "people" | "chat" | "notes" | "polls";
+  onChangeTab: (tab: "people" | "chat" | "notes" | "polls") => void;
   meetingTitle: string;
   participantCount: number;
   unreadChatCount?: number;
@@ -53,7 +53,8 @@ export function SidePanel({
           className={activeTab === "chat" ? "active" : ""}
           onClick={() => onChangeTab("chat")}
         >
-          Chat {unreadChatCount > 0 && (
+          Chat{" "}
+          {unreadChatCount > 0 && (
             <span className="count" id="chatTabCount">
               {unreadChatCount}
             </span>
@@ -65,6 +66,13 @@ export function SidePanel({
           onClick={() => onChangeTab("notes")}
         >
           Notes
+        </button>
+        <button
+          type="button"
+          className={activeTab === "polls" ? "active" : ""}
+          onClick={() => onChangeTab("polls")}
+        >
+          Polls
         </button>
       </div>
 

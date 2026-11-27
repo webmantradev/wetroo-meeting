@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 
 interface ControlDockProps {
   isMicOn: boolean;
@@ -14,10 +14,22 @@ interface ControlDockProps {
   participantCount: number;
   unreadChatCount: number;
   isPanelOpen: boolean;
-  activeTab: "people" | "chat" | "notes";
-  onToggleTab: (tab: "people" | "chat" | "notes") => void;
+  activeTab: "people" | "chat" | "notes" | "polls";
+  onToggleTab: (tab: "people" | "chat" | "notes" | "polls") => void;
   onSendReaction: (emoji: string) => void;
   onLeaveMeeting: () => void;
+  isRecording?: boolean;
+  isRecordingPaused?: boolean;
+  recordSeconds?: number;
+  onTogglePauseRecording?: () => void;
+  onStopRecording?: () => void;
+  isHandRaised?: boolean;
+  onToggleHand?: () => void;
+  layout?: "gallery" | "speaker";
+  onToggleLayout?: () => void;
+  onOpenInfo?: () => void;
+  isLocked?: boolean;
+  onToggleLock?: () => void;
 }
 
 export function ControlDock({
@@ -36,8 +48,37 @@ export function ControlDock({
   onToggleTab,
   onSendReaction,
   onLeaveMeeting,
+  isRecording = true,
+  isRecordingPaused = false,
+  recordSeconds = 70,
+  onTogglePauseRecording,
+  onStopRecording,
+  isHandRaised = false,
+  onToggleHand,
+  layout = "gallery",
+  onToggleLayout,
+  onOpenInfo,
+  isLocked = false,
+  onToggleLock,
 }: ControlDockProps) {
   const [showReactPop, setShowReactPop] = useState(false);
+  const dockRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
+        setShowReactPop(false);
+      }
+    };
+    document.addEventListener("click", handleClickOutside);
+    return () => document.removeEventListener("click", handleClickOutside);
+  }, []);
+
+  const formatTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
+  };
 
   const handleEmojiClick = (emoji: string) => {
     onSendReaction(emoji);
@@ -45,7 +86,42 @@ export function ControlDock({
   };
 
   return (
-    <nav className="dock" id="dock" aria-label="Meeting controls">
+    <nav className="dock" id="dock" ref={dockRef} aria-label="Meeting controls">
+      {/* Recording Pill on Left */}
+      {isRecording && (
+        <div
+          className={`dock-rec ${isRecordingPaused ? "paused" : ""}`}
+          id="dockRec"
+        >
+          <span className="rec-dot"></span>
+          <span className="rec-time" id="recTime">
+            {formatTime(recordSeconds)}
+          </span>
+          <button
+            type="button"
+            className="d-mini"
+            id="recPause"
+            data-tip={isRecordingPaused ? "Resume recording" : "Pause recording"}
+            onClick={onTogglePauseRecording}
+          >
+            <svg className="ic ic-sm">
+              <use href={isRecordingPaused ? "#i-play" : "#i-pause"}></use>
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="d-mini"
+            id="recStop"
+            data-tip="Stop recording"
+            onClick={onStopRecording}
+          >
+            <svg className="ic ic-sm">
+              <use href="#i-stop"></use>
+            </svg>
+          </button>
+        </div>
+      )}
+
       <div className="dock-main">
         {/* Camera Toggle */}
         <button
@@ -144,7 +220,10 @@ export function ControlDock({
             className={`d-btn ${showReactPop ? "active" : ""}`}
             id="btnReact"
             data-tip="Reactions"
-            onClick={() => setShowReactPop(!showReactPop)}
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowReactPop(!showReactPop);
+            }}
           >
             <svg className="ic">
               <use href="#i-smile"></use>
@@ -152,9 +231,9 @@ export function ControlDock({
           </button>
 
           {showReactPop && (
-            <div className="pop pop-react" id="popReact">
+            <div className="pop pop-react" id="popReact" onClick={(e) => e.stopPropagation()}>
               <div className="quick-row" id="quickRow">
-                {["👍", "❤️", "👏", "🎉", "😂", "🔥"].map((em) => (
+                {["😀", "❤️", "👍", "🎉", "😂", "🔥"].map((em) => (
                   <button key={em} type="button" onClick={() => handleEmojiClick(em)}>
                     {em}
                   </button>
@@ -162,11 +241,15 @@ export function ControlDock({
               </div>
               <button
                 type="button"
-                className="btn btn-primary btn-block raise"
+                className={`btn btn-primary btn-block raise ${isHandRaised ? "on" : ""}`}
                 id="raiseHand"
-                onClick={() => handleEmojiClick("✋")}
+                onClick={() => {
+                  if (onToggleHand) onToggleHand();
+                  else handleEmojiClick("✋");
+                  setShowReactPop(false);
+                }}
               >
-                ✋ Raise Hand
+                {isHandRaised ? "✋ Lower Hand" : "✋ Raise Hand"}
               </button>
             </div>
           )}

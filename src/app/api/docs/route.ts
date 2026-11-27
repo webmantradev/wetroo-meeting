@@ -50,6 +50,10 @@ export async function GET() {
         name: "Notes",
         description: "Meeting agenda notes and in-person conference notes storage and retrieval.",
       },
+      {
+        name: "Polls",
+        description: "Interactive meeting polls, participant voting, percentage calculation, and poll lifecycle management.",
+      },
     ],
     paths: {
       "/api/meetings": {
@@ -638,6 +642,134 @@ export async function GET() {
                     properties: {
                       success: { type: "boolean", example: true },
                       message: { type: "string", example: "Notes cleared" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/api/polls": {
+        get: {
+          tags: ["Polls"],
+          summary: "Fetch all polls for a meeting",
+          description: "Returns polls with options, vote counts, percentage calculations, and user's voted option index.",
+          parameters: [
+            {
+              name: "mid",
+              in: "query",
+              required: true,
+              schema: { type: "string", example: "4829153307" },
+              description: "Meeting ID.",
+            },
+            {
+              name: "userId",
+              in: "query",
+              required: false,
+              schema: { type: "string", example: "user_me" },
+              description: "Current participant identity to highlight user's vote.",
+            },
+          ],
+          responses: {
+            "200": {
+              description: "List of polls",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      polls: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            id: { type: "integer", example: 1 },
+                            q: { type: "string", example: "Which date works best for launch?" },
+                            by: { type: "string", example: "Jacquelin Roy" },
+                            creator_id: { type: "string", example: "user_p1" },
+                            open: { type: "boolean", example: true },
+                            opts: {
+                              type: "array",
+                              items: {
+                                type: "array",
+                                items: { oneOf: [{ type: "string" }, { type: "integer" }] },
+                                example: ["Tue, 9 Dec", 34],
+                              },
+                            },
+                            mine: { type: "integer", nullable: true, example: 0 },
+                            totalVotes: { type: "integer", example: 104 },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        post: {
+          tags: ["Polls"],
+          summary: "Create poll, record vote, or end poll",
+          description: "Action-based endpoint: `create` (new poll), `vote` (cast/update vote), or `end` (close poll).",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    action: { type: "string", enum: ["create", "vote", "end"], example: "vote" },
+                    mid: { type: "string", example: "4829153307" },
+                    question: { type: "string", example: "Should we livestream the keynote?" },
+                    options: { type: "array", items: { type: "string" }, example: ["Yes", "No"] },
+                    poll_id: { type: "integer", example: 1 },
+                    user_id: { type: "string", example: "user_me" },
+                    opt_index: { type: "integer", example: 0 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "Poll action successful",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      message: { type: "string", example: "Vote recorded successfully" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        delete: {
+          tags: ["Polls"],
+          summary: "Delete a poll",
+          description: "Removes a poll and all associated votes and options.",
+          parameters: [
+            {
+              name: "id",
+              in: "query",
+              required: true,
+              schema: { type: "integer", example: 1 },
+            },
+          ],
+          responses: {
+            "200": {
+              description: "Poll deleted",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
                     },
                   },
                 },
