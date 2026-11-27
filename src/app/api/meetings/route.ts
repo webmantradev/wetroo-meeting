@@ -18,10 +18,13 @@ export async function GET(req: NextRequest) {
                 created_at
          FROM meetings
          WHERE COALESCE(scheduled_date, DATE(created_at)) = ?
-         ORDER BY COALESCE(scheduled_time, TIME(created_at)) ASC, id ASC`,
+         ORDER BY COALESCE(scheduled_time, TIME(created_at)) DESC, id DESC`,
         [date]
       );
-      return NextResponse.json({ success: true, date, meetings });
+      return NextResponse.json(
+        { success: true, date, meetings },
+        { headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
     }
 
     const rawMid = sp.get("mid") || "";

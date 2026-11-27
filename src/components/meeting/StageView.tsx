@@ -164,7 +164,11 @@ export function StageView({
           </div>
         </>
       ) : (
-        <div className="grid" id="grid" style={{ "--cols": cols } as React.CSSProperties}>
+        <div
+          className={`grid ${displayedParticipants.length === 1 ? "solo" : ""}`}
+          id="grid"
+          style={{ "--cols": cols } as React.CSSProperties}
+        >
           {displayedParticipants.map((p) => (
             <ParticipantTile
               key={p.id}

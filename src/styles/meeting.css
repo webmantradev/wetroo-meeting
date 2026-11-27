@@ -118,7 +118,45 @@
 .material-body iframe, .material-body object { width: 100%; height: 100%; border: 0; background: #fff; }
 
 /* ---------- Floating reactions ---------- */
-.react-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 15; }
+.react-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
+.floating-emoji {
+  position: absolute;
+  bottom: 84px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 65;
+  animation: floatUp 2.6s cubic-bezier(.22, .68, .36, 1) forwards;
+  will-change: transform, opacity;
+}
+.floating-emoji-glyph {
+  font-size: 40px;
+  line-height: 1;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .35));
+  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+}
+.floating-emoji-sender {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(32, 33, 36, .82);
+  padding: 2px 8px;
+  border-radius: 99px;
+  white-space: nowrap;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes floatUp {
+  0% { transform: translate(-50%, 0) scale(.45); opacity: 0; }
+  12% { transform: translate(-50%, -24px) scale(1.15); opacity: 1; }
+  25% { transform: translate(-50%, -60px) scale(1); opacity: 1; }
+  80% { transform: translate(-50%, -44vh) scale(1); opacity: .95; }
+  100% { transform: translate(-50%, -56vh) scale(.92); opacity: 0; }
+}
 .fly { position: absolute; bottom: 70px; font-size: 34px; animation: fly 3.2s cubic-bezier(.3, .6, .4, 1) forwards; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .25)); }
 .fly small { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font-size: 10px; font-weight: 600; color: #fff; background: rgba(7, 20, 40, .7); padding: 2px 6px; border-radius: 5px; white-space: nowrap; }
 @keyframes fly {
@@ -174,7 +212,7 @@
 .raise.on { background: var(--warn); box-shadow: 0 6px 16px rgba(245, 165, 36, .35); }
 
 /* ---------- Side panel ---------- */
-.side { width: 360px; flex: none; background: #fff; display: flex; flex-direction: column; min-height: 0; transition: margin-right .35s var(--ease), opacity .25s ease; box-shadow: -8px 0 30px rgba(0, 0, 0, .12); z-index: 25; }
+.side { width: 360px; flex: none; background: #fff; color: var(--ink); display: flex; flex-direction: column; min-height: 0; transition: margin-right .35s var(--ease), opacity .25s ease; box-shadow: -8px 0 30px rgba(0, 0, 0, .12); z-index: 25; }
 .side.closed { margin-right: -360px; pointer-events: none; opacity: 0; }
 .side-h { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px 18px; }
 .side-h h2 { margin: 0; font-size: 16px; }
@@ -396,9 +434,19 @@ kbd { font: 600 11px var(--font); background: var(--line-2); border: 1px solid v
 @media (max-width: 760px) {
   .side { width: 100%; max-width: 100%; }
   .side.closed { margin-right: 0; transform: translateX(100%); visibility: hidden; }
-  .topbar { height: 50px; padding: 0 10px; gap: 8px; }
-  .topbar .brand span, .tb-div, .layout-switch, .net, .mid-chip, .rec-chip { display: none; }
-  .tb-title h1 { font-size: 14px; }
+  .topbar { height: 52px; padding: 0 12px; gap: 8px; }
+  .topbar .brand, .tb-div, .layout-switch, .net, .rec-chip, .tb-title h1 { display: none; }
+  .mid-chip {
+    display: inline-flex;
+    font-size: 14px;
+    font-weight: 600;
+    color: #E8EAED;
+    background: rgba(255, 255, 255, .1);
+    border-color: rgba(255, 255, 255, .14);
+    padding: 5px 10px;
+    border-radius: 99px;
+    letter-spacing: 0.01em;
+  }
   .view { inset: 0 0 72px; }
   .dock {
     bottom: 10px;
@@ -421,8 +469,27 @@ kbd { font: 600 11px var(--font); background: var(--line-2); border: 1px solid v
     width: min(318px, calc(100vw - 24px));
   }
   .pop-react::after { display: none; }
-  .view-gallery { padding: 8px 8px 0; }
-  .view-gallery .grid { grid-template-columns: repeat(min(var(--cols, 2), 2), minmax(0, 1fr)); }
+  .view-gallery { padding: 10px 10px 0; }
+  .view-gallery .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    align-content: center;
+    gap: 8px;
+    overflow-y: auto;
+    padding-bottom: 8px;
+  }
+  .view-gallery .tile {
+    aspect-ratio: 4 / 5;
+    max-height: 240px;
+    width: 100%;
+  }
+  .view-gallery .grid.solo {
+    grid-template-columns: 1fr;
+  }
+  .view-gallery .grid.solo .tile {
+    aspect-ratio: 3 / 4;
+    max-height: 58dvh;
+  }
   .filmstrip { display: none; }
   .md-side { display: none; }
   .tabs button { font-size: 12px; padding: 10px 2px; gap: 4px; }

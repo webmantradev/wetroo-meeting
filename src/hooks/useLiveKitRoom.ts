@@ -73,7 +73,7 @@ export function useLiveKitRoom({
 
   // Chat & Reactions
   const [chatMessages, setChatMessages] = useState<ChatMessageRecord[]>([]);
-  const [floatingEmojis, setFloatingEmojis] = useState<{ id: string; emoji: string; left: number }[]>([]);
+  const [floatingEmojis, setFloatingEmojis] = useState<{ id: string; emoji: string; left: number; sender?: string }[]>([]);
   const [isLocked, setIsLocked] = useState(false);
   const isLockedRef = useRef(false);
   isLockedRef.current = isLocked;
@@ -269,12 +269,13 @@ export function useLiveKitRoom({
               onIncomingChatMessageRef.current?.(data);
             } else if (topic === "reaction") {
               const emoji = data.emoji || "👍";
+              const sender = data.sender || "";
               const id = `em_${Date.now()}_${Math.random()}`;
-              const left = 20 + Math.random() * 60;
-              setFloatingEmojis((prev) => [...prev, { id, emoji, left }]);
+              const left = 18 + Math.random() * 64;
+              setFloatingEmojis((prev) => [...prev, { id, emoji, left, sender }]);
               setTimeout(() => {
                 setFloatingEmojis((prev) => prev.filter((item) => item.id !== id));
-              }, 2500);
+              }, 2700);
             } else if (topic === "mute_command" || topic === "mute_all_command") {
               if (data.targetId === "all" || topic === "mute_all_command") {
                 if (!isHost) {
@@ -565,15 +566,15 @@ export function useLiveKitRoom({
   // Send Emoji Reaction
   const sendReaction = useCallback(
     (emoji: string) => {
-      broadcastData("reaction", { emoji });
+      broadcastData("reaction", { emoji, sender: userName });
       const id = `em_${Date.now()}_${Math.random()}`;
-      const left = 20 + Math.random() * 60;
-      setFloatingEmojis((prev) => [...prev, { id, emoji, left }]);
+      const left = 18 + Math.random() * 64;
+      setFloatingEmojis((prev) => [...prev, { id, emoji, left, sender: userName }]);
       setTimeout(() => {
         setFloatingEmojis((prev) => prev.filter((item) => item.id !== id));
-      }, 2500);
+      }, 2700);
     },
-    [broadcastData]
+    [broadcastData, userName]
   );
 
   // Hand controls

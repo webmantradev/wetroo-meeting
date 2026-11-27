@@ -1,7 +1,6 @@
 "use client";
 
 import React from "react";
-import Link from "next/link";
 
 interface MeetingTopBarProps {
   title: string;
@@ -44,19 +43,7 @@ export function MeetingTopBar({
 
   return (
     <header className="topbar">
-      <Link className="brand sm light" href="/" title="Wetroo">
-        <img
-          src="/img/wetroo-logo.png"
-          alt="Wetroo"
-          width={30}
-          height={30}
-          style={{ objectFit: "contain", borderRadius: "6px" }}
-        />
-        <span>wetroo</span>
-      </Link>
-      <span className="tb-div"></span>
       <div className="tb-title">
-        <h1 id="mTitle">{title}</h1>
         <button
           className="mid-chip tip-down"
           id="midChip"
@@ -68,6 +55,8 @@ export function MeetingTopBar({
             <use href="#i-copy"></use>
           </svg>
         </button>
+        <span className="tb-div"></span>
+        <h1 id="mTitle">{title}</h1>
         {isLocked && (
           <span className="lock-chip" id="lockChip">
             <svg className="ic ic-xs">

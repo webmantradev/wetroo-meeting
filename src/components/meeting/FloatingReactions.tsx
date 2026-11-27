@@ -3,7 +3,7 @@
 import React from "react";
 
 interface FloatingReactionsProps {
-  reactions: { id: string; emoji: string; left: number }[];
+  reactions: { id: string; emoji: string; left: number; sender?: string }[];
 }
 
 export function FloatingReactions({ reactions }: FloatingReactionsProps) {
@@ -14,16 +14,11 @@ export function FloatingReactions({ reactions }: FloatingReactionsProps) {
           key={r.id}
           className="floating-emoji"
           style={{
-            left: `${r.left}%`,
-            position: "absolute",
-            bottom: "20px",
-            fontSize: "36px",
-            zIndex: 999,
-            animation: "floatUp 2.4s ease-out forwards",
-            pointerEvents: "none",
+            left: `${Math.min(86, Math.max(14, r.left))}%`,
           }}
         >
-          {r.emoji}
+          <span className="floating-emoji-glyph">{r.emoji}</span>
+          {r.sender && <span className="floating-emoji-sender">{r.sender}</span>}
         </div>
       ))}
     </div>
