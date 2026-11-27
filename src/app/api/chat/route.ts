@@ -2,16 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { db, ensureDatabaseSchema } from "@/lib/db";
+import { normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-
-
 
 export async function GET(req: NextRequest) {
   try {
     await ensureDatabaseSchema();
     const sp = req.nextUrl.searchParams;
-    const mid = (sp.get("mid") || "").replace(/\D/g, "");
+    const mid = normalizeMeetingId(sp.get("mid") || "");
     const userId = (sp.get("user_id") || "").trim();
 
     if (!mid) {
@@ -22,10 +21,11 @@ export async function GET(req: NextRequest) {
     const [messages]: any = await db.execute(
       `SELECT message_id, from_user_id, from_name, to_user_id, message, file_url, file_name, file_size, is_system, created_at
        FROM chat_messages
-       WHERE meeting_id = ? AND (to_user_id IS NULL OR to_user_id = '' OR to_user_id = ? OR from_user_id = ?)
+       WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', ''))
+         AND (to_user_id IS NULL OR to_user_id = '' OR to_user_id = ? OR from_user_id = ?)
        ORDER BY created_at ASC
        LIMIT 200`,
-      [mid, userId, userId]
+      [mid, mid, userId, userId]
     );
 
     return NextResponse.json({
@@ -43,19 +43,21 @@ export async function POST(req: NextRequest) {
     await ensureDatabaseSchema();
     const contentType = req.headers.get("content-type") || "";
 
-    // File upload
+    // Handle file uploads (multipart/form-data)
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
-      const file = formData.get("attachment") as File | null;
-      if (!file) {
-        return NextResponse.json({ error: "No attachment provided" }, { status: 400 });
+      const file = formData.get("file") as File | null;
+      const mid = normalizeMeetingId(formData.get("mid") as string || "");
+
+      if (!file || !mid) {
+        return NextResponse.json({ error: "Missing file or meeting ID" }, { status: 400 });
       }
 
       const uploadDir = path.join(process.cwd(), "public", "uploads");
       await mkdir(uploadDir, { recursive: true });
 
-      const ext = path.extname(file.name) || ".dat";
-      const safeName = `att_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
+      const ext = path.extname(file.name) || ".bin";
+      const safeName = `f_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`;
       const targetPath = path.join(uploadDir, safeName);
 
       const buffer = Buffer.from(await file.arrayBuffer());
@@ -70,7 +72,7 @@ export async function POST(req: NextRequest) {
     }
 
     const data = await req.json().catch(() => ({}));
-    const mid = String(data.mid || data.meeting_id || "").replace(/\D/g, "");
+    const mid = normalizeMeetingId(data.mid || data.meeting_id || "");
     const msgId = String(data.message_id || `m_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`).trim();
     const fromUserId = String(data.from_user_id || "user_anonymous").trim();
     const fromName = String(data.from_name || "Anonymous").trim();
@@ -105,7 +107,7 @@ export async function DELETE(req: NextRequest) {
   try {
     await ensureDatabaseSchema();
     const sp = req.nextUrl.searchParams;
-    const mid = (sp.get("mid") || "").replace(/\D/g, "");
+    const mid = normalizeMeetingId(sp.get("mid") || "");
     const msgId = (sp.get("message_id") || "").trim();
 
     if (!mid) {
@@ -113,10 +115,16 @@ export async function DELETE(req: NextRequest) {
     }
 
     if (msgId) {
-      await db.execute("DELETE FROM chat_messages WHERE meeting_id = ? AND message_id = ?", [mid, msgId]);
+      await db.execute(
+        "DELETE FROM chat_messages WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')) AND message_id = ?",
+        [mid, mid, msgId]
+      );
       return NextResponse.json({ success: true, meeting_id: mid, message_id: msgId, deleted: true });
     } else {
-      await db.execute("DELETE FROM chat_messages WHERE meeting_id = ?", [mid]);
+      await db.execute(
+        "DELETE FROM chat_messages WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', ''))",
+        [mid, mid]
+      );
       return NextResponse.json({ success: true, meeting_id: mid, cleared: true });
     }
   } catch (err: any) {

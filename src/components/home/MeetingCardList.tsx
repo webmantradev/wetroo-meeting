@@ -72,8 +72,8 @@ export default function MeetingCardList({
   return (
     <div className="gm-meeting-list">
       {meetings.map((m) => {
-        const timeFormatted = m.meeting_time ? formatTime(m.meeting_time) : formatTime(m.created_at);
-        const timeFormattedEnd = formatTimeAdd(m.meeting_time || m.created_at, 45);
+        const timeFormatted = formatTime(m.meeting_time || m.created_at, m.meeting_date || m.scheduled_date);
+        const timeFormattedEnd = formatTimeAdd(m.meeting_time || m.created_at, 45, m.meeting_date || m.scheduled_date);
         const fMid = formatMeetingId(m.meeting_id);
         const shareLink = typeof window !== "undefined"
           ? `${window.location.origin}/join?mid=${m.meeting_id}`

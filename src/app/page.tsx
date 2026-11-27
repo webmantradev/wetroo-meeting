@@ -91,16 +91,10 @@ function HomePageContent() {
             onSelectDate={handleSelectDate}
             sliderCenterDate={sliderCenterDate}
             onChangeSliderWindow={handleChangeSliderWindow}
+            showCalendarPopover={showCalendarPopover}
             onToggleCalendarPopover={() => setShowCalendarPopover((prev) => !prev)}
+            onCloseCalendarPopover={() => setShowCalendarPopover(false)}
           />
-
-          {showCalendarPopover && (
-            <CalendarPopover
-              selectedDate={selectedDate}
-              onSelectDate={handleSelectDate}
-              onClose={() => setShowCalendarPopover(false)}
-            />
-          )}
 
           {/* Safety Information Banner */}
           <SafetyBanner />

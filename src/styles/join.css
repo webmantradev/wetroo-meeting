@@ -33,8 +33,8 @@
 @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 
 /* =================== 2. Pre-join (preview) page =================== */
-.preview-page { min-height: 100vh; display: flex; flex-direction: column; background: radial-gradient(1100px 520px at 30% -10%, #17365F 0%, transparent 70%), var(--navy-800); color: #fff; }
-.p-head { height: 56px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: var(--navy-900); border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.preview-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #202124; color: #fff; overflow-x: hidden; max-width: 100%; }
+.p-head { height: 56px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 20px; background: #18191C; border-bottom: 1px solid rgba(255, 255, 255, .08); max-width: 100%; }
 .tb-div { width: 1px; height: 24px; background: rgba(255, 255, 255, .14); }
 .p-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .p-title b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -137,14 +137,22 @@
   .j-card { padding: 26px 20px; }
   .j-head { padding: 14px 16px; }
   .j-link { display: none; }
+  .p-head { padding: 0 12px; gap: 10px; }
   .p-right .p-chip, .tb-div, .p-head .brand span { display: none; }
+  .p-main { padding: 14px; gap: 16px; }
   .pv { aspect-ratio: 4 / 3; }
-  .pv-name { left: auto; right: 12px; top: 16px; bottom: auto; max-width: 55%; }
+  .pv-off { padding-bottom: 58px; gap: 8px; font-size: 13px; }
+  .pv-avatar { width: 72px; height: 72px; font-size: 26px; }
+  .pv-name { left: 12px; right: auto; top: 12px; bottom: auto; max-width: 60%; }
+  .pv-ctrls { bottom: 10px; }
   .pv-btn { width: 42px; height: 42px; }
   .pv-caret { height: 42px; width: 22px; }
   .pv-menu { min-width: 220px; }
   .pv-group:first-child .pv-menu { left: 0; }
-  .p-card { padding: 20px; }
+  .p-card { padding: 18px; }
+  .p-card h1 { font-size: 21px; }
+  .checks { gap: 8px; }
+  .checks li { padding: 8px 10px; font-size: 12px; }
 }
 
 /* Device menu when no device list is available */

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { generateMeetingId, normalizeMeetingId } from "@/lib/utils";
 
 interface HomeHeaderProps {
   onOpenCreateLater: () => void;
@@ -14,17 +15,20 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
   const [codeInput, setCodeInput] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  // Validate code or meeting link
-  const rawClean = codeInput.replace(/\D/g, "");
+  // Validate code or meeting link (e.g. "rsa-vwjb-hce", "rsavwjbhce", or full link)
+  const rawClean = codeInput.replace(/[^a-zA-Z0-9]/g, "");
   const isLink =
-    codeInput.includes("mid=") || codeInput.includes("/join") || codeInput.includes("/meeting");
-  const isValid = rawClean.length >= 9 || isLink;
+    codeInput.includes("mid=") ||
+    codeInput.includes("/join") ||
+    codeInput.includes("/meeting") ||
+    codeInput.includes("meet.");
+  const isValid =
+    rawClean.length >= 9 || isLink || /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/i.test(codeInput.trim());
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid) return;
-    const match = codeInput.match(/mid=([0-9a-zA-Z]+)/);
-    const mid = match ? match[1] : rawClean;
+    const mid = normalizeMeetingId(codeInput);
     if (mid) {
       router.push(`/join?mid=${encodeURIComponent(mid)}`);
     }
@@ -32,10 +36,10 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
 
   const handleStartInstant = () => {
     setIsDropdownOpen(false);
-    const instantMid = String(Math.floor(1000000000 + Math.random() * 9000000000));
+    // Google Meet style meeting ID: xxx-yyyy-zzz (e.g. rsa-vwjb-hce)
+    const instantMid = generateMeetingId();
     const savedName =
       (typeof window !== "undefined" && localStorage.getItem("wetroo_name")) || "Host";
-    // Immediately open live meeting room for instant meeting
     router.push(
       `/meeting/${instantMid}?name=${encodeURIComponent(savedName)}&role=host&title=Instant+meeting&instant=1`
     );
@@ -45,9 +49,13 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
     <header className="gm-header">
       <Link className="gm-brand" href="/">
         <div className="gm-brand-logo">
-          <svg width="36" height="36">
-            <use href="#i-meet-logo" />
-          </svg>
+          <img
+            src="/img/wetroo-logo.png"
+            alt="Wetroo Meet"
+            width={36}
+            height={36}
+            style={{ objectFit: "contain", borderRadius: "8px" }}
+          />
         </div>
         <span className="gm-brand-title">Wetroo Meet</span>
       </Link>
@@ -72,7 +80,7 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
           </button>
         </form>
 
-        {/* "+ New" Pill Button with Dropdown (Only 2 options, Google Calendar omitted) */}
+        {/* "+ New" Pill Button with Dropdown */}
         <div style={{ position: "relative" }}>
           <button
             type="button"

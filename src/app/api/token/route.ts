@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AccessToken } from "livekit-server-sdk";
 import { db, ensureDatabaseSchema } from "@/lib/db";
+import { normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -20,20 +21,26 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Missing room / mid parameter" }, { status: 400 });
     }
 
-    const cleanMid = rawRoom.replace(/\D/g, "") || rawRoom.replace(/[^a-zA-Z0-9_-]/g, "");
+    const cleanMid = normalizeMeetingId(rawRoom) || rawRoom.replace(/[^a-zA-Z0-9_-]/g, "");
     const roomName = `room_${cleanMid}`;
     const userId =
       (sp.get("userId") || "").trim() || `user_${Math.random().toString(36).slice(2, 10)}`;
 
     // 1. Fetch or create meeting record
-    const [rows]: any = await db.execute("SELECT * FROM meetings WHERE meeting_id = ?", [cleanMid]);
+    const [rows]: any = await db.execute(
+      "SELECT * FROM meetings WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+      [cleanMid, cleanMid]
+    );
     let meeting = rows[0];
 
     if (!meeting) {
+      const nowUtc = new Date();
+      const curDate = nowUtc.toISOString().slice(0, 10);
+      const curTime = nowUtc.toISOString().slice(11, 19);
       await db.execute(
         `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, status, scheduled_date, scheduled_time)
-         VALUES (?, ?, ?, ?, 'active', CURDATE(), CURTIME())`,
-        [cleanMid, title, username, userId]
+         VALUES (?, ?, ?, ?, 'active', ?, ?)`,
+        [cleanMid, title, username, userId, curDate, curTime]
       );
       const [newRows]: any = await db.execute("SELECT * FROM meetings WHERE meeting_id = ?", [cleanMid]);
       meeting = newRows[0];
@@ -127,19 +134,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing room / mid parameter" }, { status: 400 });
     }
 
-    const cleanMid = rawRoom.replace(/\D/g, "") || rawRoom.replace(/[^a-zA-Z0-9_-]/g, "");
+    const cleanMid = normalizeMeetingId(rawRoom) || rawRoom.replace(/[^a-zA-Z0-9_-]/g, "");
     const roomName = `room_${cleanMid}`;
     const userId =
       String(data.userId || data.user_id || "").trim() || `user_${Math.random().toString(36).slice(2, 10)}`;
 
-    const [rows]: any = await db.execute("SELECT * FROM meetings WHERE meeting_id = ?", [cleanMid]);
+    const [rows]: any = await db.execute(
+      "SELECT * FROM meetings WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+      [cleanMid, cleanMid]
+    );
     let meeting = rows[0];
 
     if (!meeting) {
+      const nowUtc = new Date();
+      const curDate = nowUtc.toISOString().slice(0, 10);
+      const curTime = nowUtc.toISOString().slice(11, 19);
       await db.execute(
         `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, status, scheduled_date, scheduled_time)
-         VALUES (?, ?, ?, ?, 'active', CURDATE(), CURTIME())`,
-        [cleanMid, title, username, userId]
+         VALUES (?, ?, ?, ?, 'active', ?, ?)`,
+        [cleanMid, title, username, userId, curDate, curTime]
       );
       const [newRows]: any = await db.execute("SELECT * FROM meetings WHERE meeting_id = ?", [cleanMid]);
       meeting = newRows[0];

@@ -1,0 +1,11 @@
+const fs = require('fs');
+const buf = fs.readFileSync('C:/Users/PC/Downloads/wetroo-logo.png');
+const b64 = buf.toString('base64');
+console.log('Total length:', b64.length);
+const c1 = b64.substring(0, 8000);
+const c2 = b64.substring(8000, 16000);
+const c3 = b64.substring(16000);
+fs.writeFileSync('C:/xampp/htdocs/nextjs-wetroo-meeting/chunk1.txt', c1);
+fs.writeFileSync('C:/xampp/htdocs/nextjs-wetroo-meeting/chunk2.txt', c2);
+fs.writeFileSync('C:/xampp/htdocs/nextjs-wetroo-meeting/chunk3.txt', c3);
+console.log('Chunk lengths:', c1.length, c2.length, c3.length);

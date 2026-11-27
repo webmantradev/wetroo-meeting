@@ -11,7 +11,9 @@ export const metadata: Metadata = {
   title: "Wetroo Meet",
   description: "Real-time Video Meetings & Interactive Vector Whiteboard",
   icons: {
-    icon: "/img/wetroo-mark.svg",
+    icon: "/img/wetroo-logo.png",
+    shortcut: "/img/wetroo-logo.png",
+    apple: "/img/wetroo-logo.png",
   },
 };
 
@@ -23,7 +25,8 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
-        <link rel="icon" href="/img/wetroo-mark.svg" type="image/svg+xml" />
+        <link rel="icon" href="/img/wetroo-logo.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/img/wetroo-logo.png" />
       </head>
       <body className="antialiased">
         <SvgSymbols />

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { copyToClipboard } from "@/lib/utils";
+import { copyToClipboard, generateMeetingId } from "@/lib/utils";
 
 interface CreateLaterModalProps {
   isOpen: boolean;
@@ -29,16 +29,16 @@ export default function CreateLaterModal({ isOpen, onClose, onShowToast }: Creat
       .then((res) => {
         if (res.success && res.meeting_id) {
           const origin = typeof window !== "undefined" ? window.location.origin : "";
-          const link = `${origin}/join?mid=${res.meeting_id}`;
+          const link = `${origin}/${res.meeting_id}`;
           setMeetingId(res.meeting_id);
           setMeetingLink(link);
         }
       })
       .catch(() => {
-        const fallbackMid = String(Math.floor(1000000000 + Math.random() * 9000000000));
+        const fallbackMid = generateMeetingId();
         const origin = typeof window !== "undefined" ? window.location.origin : "";
         setMeetingId(fallbackMid);
-        setMeetingLink(`${origin}/join?mid=${fallbackMid}`);
+        setMeetingLink(`${origin}/${fallbackMid}`);
       })
       .finally(() => setIsLoading(false));
   }, [isOpen]);

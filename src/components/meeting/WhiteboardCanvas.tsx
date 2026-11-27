@@ -32,12 +32,13 @@ export function WhiteboardCanvas({
   registerActionListener,
 }: WhiteboardCanvasProps) {
   const [theme, setThemeState] = useState<BackgroundTheme>("white");
-  const [collaborative, setCollaborativeState] = useState(false);
+  const [collaborative, setCollaborativeState] = useState(true);
   const [tool, setTool] = useState<WhiteboardTool>("pen");
   const [strokeColor, setStrokeColor] = useState("#0F1B2D");
   const [fillColor] = useState("#1E88F5");
   const [strokeWidth, setStrokeWidth] = useState(4);
   const [showShapePop, setShowShapePop] = useState(false);
+  const [readOnlyNotice, setReadOnlyNotice] = useState(false);
 
   const elementsRef = useRef<WhiteboardElement[]>([]);
   const redoStackRef = useRef<WhiteboardElement[]>([]);
@@ -531,19 +532,61 @@ export function WhiteboardCanvas({
     handleSetTheme,
   ]);
 
-  // 8. Pointer Event Handlers (Preview Canvas)
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!canDraw) return;
+  // Prevent browser scroll / pull-to-refresh on mobile touch drawing (non-passive listener)
+  useEffect(() => {
     const canvas = previewCanvasRef.current;
     if (!canvas) return;
-    canvas.setPointerCapture(e.pointerId);
+    const preventTouchScroll = (e: TouchEvent) => {
+      if (canDraw) {
+        e.preventDefault();
+      }
+    };
+    canvas.addEventListener("touchstart", preventTouchScroll, { passive: false });
+    canvas.addEventListener("touchmove", preventTouchScroll, { passive: false });
+    return () => {
+      canvas.removeEventListener("touchstart", preventTouchScroll);
+      canvas.removeEventListener("touchmove", preventTouchScroll);
+    };
+  }, [canDraw]);
+
+  // 8. Pointer Event Handlers (Preview Canvas - Desktop Mouse + Mobile Touch/Stylus)
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (!canDraw) {
+      setReadOnlyNotice(true);
+      setTimeout(() => setReadOnlyNotice(false), 2500);
+      return;
+    }
+    const canvas = previewCanvasRef.current;
+    if (!canvas) return;
 
     isDrawingRef.current = true;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Some mobile Safari / WebViews throw on setPointerCapture for touch pointers
+    }
+
     const pt = getLogicalCoords(e);
     startPointRef.current = pt;
 
     if (tool === "pen" || tool === "highlighter" || tool === "eraser") {
       currentPathRef.current = [pt];
+      if (tool === "pen" || tool === "highlighter") {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.save();
+          ctx.fillStyle = strokeColor;
+          ctx.globalAlpha = tool === "highlighter" ? 0.35 : 1.0;
+          const r = tool === "highlighter" ? Math.max(8, strokeWidth * 2) : Math.max(2, strokeWidth / 2);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (tool === "eraser") {
+        eraseAt(pt);
+      }
     }
   };
 
@@ -654,6 +697,11 @@ export function WhiteboardCanvas({
   const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if capture was not set
+    }
     const pt = getLogicalCoords(e);
     commitDrawing(pt);
 
@@ -671,20 +719,28 @@ export function WhiteboardCanvas({
     const startPt = startPointRef.current;
 
     if (tool === "pen") {
-      if (currentPathRef.current.length < 2) return;
+      if (currentPathRef.current.length === 0) return;
+      const pts =
+        currentPathRef.current.length === 1
+          ? [currentPathRef.current[0], { x: currentPathRef.current[0].x + 1, y: currentPathRef.current[0].y + 1 }]
+          : currentPathRef.current;
       el = {
         id,
         type: "pen",
-        points: currentPathRef.current,
+        points: pts,
         color: strokeColor,
         width: strokeWidth,
       };
     } else if (tool === "highlighter") {
-      if (currentPathRef.current.length < 2) return;
+      if (currentPathRef.current.length === 0) return;
+      const pts =
+        currentPathRef.current.length === 1
+          ? [currentPathRef.current[0], { x: currentPathRef.current[0].x + 1, y: currentPathRef.current[0].y + 1 }]
+          : currentPathRef.current;
       el = {
         id,
         type: "highlighter",
-        points: currentPathRef.current,
+        points: pts,
         color: strokeColor,
         width: Math.max(16, strokeWidth * 4),
       };
@@ -929,25 +985,48 @@ export function WhiteboardCanvas({
       </div>
 
       {/* 1600x900 Dual-Layer Canvas Stage */}
-      <div className="wb-surface flex-1 flex items-center justify-center p-4 bg-[#0a101b] overflow-hidden">
+      <div className="wb-surface flex-1 flex items-center justify-center p-2 sm:p-4 bg-[#202124] overflow-hidden relative">
+        {readOnlyNotice && (
+          <div
+            style={{
+              position: "absolute",
+              top: "12px",
+              left: "50%",
+              transform: "translateX(-50%)",
+              background: "rgba(15, 23, 42, 0.92)",
+              color: "#fff",
+              padding: "6px 14px",
+              borderRadius: "20px",
+              fontSize: "12px",
+              zIndex: 20,
+              whiteSpace: "nowrap",
+            }}
+          >
+            Host-only mode is active. Ask the host to enable drawing.
+          </div>
+        )}
         <div
           className="wb-canvas-stage relative shadow-2xl rounded-lg overflow-hidden"
-          style={{ width: "100%", height: "100%", maxHeight: "100%", aspectRatio: "16 / 9" }}
+          style={{ width: "100%", maxHeight: "100%", aspectRatio: "16 / 9" }}
         >
           {/* Bottom Canvas: Committed Elements & Background Theme */}
           <canvas
+            id="wbMainCanvas"
             ref={mainCanvasRef}
             width={VIRTUAL_WIDTH}
             height={VIRTUAL_HEIGHT}
             className="absolute inset-0 w-full h-full"
+            style={{ pointerEvents: "none" }}
           />
 
           {/* Top Canvas: 60fps Active Drawing Preview */}
           <canvas
+            id="wbPreviewCanvas"
             ref={previewCanvasRef}
             width={VIRTUAL_WIDTH}
             height={VIRTUAL_HEIGHT}
             className="absolute inset-0 w-full h-full cursor-crosshair touch-none"
+            style={{ touchAction: "none", userSelect: "none", WebkitUserSelect: "none" }}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}

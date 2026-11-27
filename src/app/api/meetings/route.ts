@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
+import { generateMeetingId, normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
-
-
 
 export async function GET(req: NextRequest) {
   try {
@@ -11,7 +10,6 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const date = sp.get("date");
 
-    // 1. Query by date for calendar day pills
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
       const [meetings]: any = await db.execute(
         `SELECT id, meeting_id, title, host_name, status, is_locked,
@@ -26,9 +24,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, date, meetings });
     }
 
-    const mid = (sp.get("mid") || "").replace(/\D/g, "");
+    const rawMid = sp.get("mid") || "";
+    const mid = normalizeMeetingId(rawMid);
+
     if (!mid) {
-      // Recent meetings
       const [meetings]: any = await db.execute(
         `SELECT meeting_id, title, host_name, status, is_locked, created_at, scheduled_date, scheduled_time
          FROM meetings ORDER BY created_at DESC LIMIT 10`
@@ -36,8 +35,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, meetings });
     }
 
-    // Specific meeting details + active participant count
-    const [rows]: any = await db.execute("SELECT * FROM meetings WHERE meeting_id = ?", [mid]);
+    const [rows]: any = await db.execute(
+      "SELECT * FROM meetings WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+      [mid, mid]
+    );
     const meeting = rows[0];
 
     if (!meeting) {
@@ -46,8 +47,9 @@ export async function GET(req: NextRequest) {
 
     const [cntRows]: any = await db.execute(
       `SELECT COUNT(*) as active_count FROM participants
-       WHERE meeting_id = ? AND status = 'joined' AND last_seen >= NOW() - INTERVAL 45 SECOND`,
-      [mid]
+       WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', ''))
+         AND status = 'joined' AND last_seen >= NOW() - INTERVAL 45 SECOND`,
+      [mid, mid]
     );
     const activeCount = Number(cntRows[0]?.active_count || 0);
 
@@ -67,17 +69,19 @@ export async function POST(req: NextRequest) {
     await ensureDatabaseSchema();
     const data = await req.json().catch(() => ({}));
     const action = String(data.action || "status").trim();
-    const mid = String(data.mid || data.meeting_id || "").replace(/\D/g, "");
+    const rawMid = String(data.mid || data.meeting_id || "");
+    const mid = normalizeMeetingId(rawMid);
     const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
-    // Action 1: Create a meeting for later
+    // Action 1: Create a meeting for later (Google Meet style: xxx-yyyy-zzz)
     if (action === "create_later") {
-      const newMid = String(Math.floor(1000000000 + Math.random() * 9000000000));
+      const newMid = generateMeetingId();
       const title = String(data.title || "Scheduled meeting").trim();
       const hostName = String(data.host_name || "Host").trim();
       const hostUserId = String(data.host_user_id || `user_host_${Math.random().toString(36).slice(2, 8)}`).trim();
-      const schDate = data.date ? String(data.date).trim() : new Date().toISOString().slice(0, 10);
-      const schTime = data.time ? String(data.time).trim() : new Date().toTimeString().slice(0, 8);
+      const nowUtc = new Date();
+      const schDate = data.date ? String(data.date).trim() : nowUtc.toISOString().slice(0, 10);
+      const schTime = data.time ? String(data.time).trim() : nowUtc.toISOString().slice(11, 19);
 
       await db.execute(
         `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, status, scheduled_date, scheduled_time)
@@ -85,29 +89,31 @@ export async function POST(req: NextRequest) {
         [newMid, title, hostName, hostUserId, schDate, schTime]
       );
 
-      const fMid = `${newMid.slice(0, 3)}-${newMid.slice(3, 6)}-${newMid.slice(6)}`;
-      const meetingUrl = `${appBaseUrl}/join?mid=${newMid}`;
+      const meetingUrl = `${appBaseUrl}/${newMid}`;
 
       return NextResponse.json({
         success: true,
         meeting_id: newMid,
-        formatted_id: fMid,
+        formatted_id: newMid,
         title,
         url: meetingUrl,
       });
     }
 
-    // Action 2: Start an instant meeting
+    // Action 2: Start an instant meeting (Google Meet style: xxx-yyyy-zzz)
     if (action === "create_instant") {
-      const newMid = String(Math.floor(1000000000 + Math.random() * 9000000000));
+      const newMid = generateMeetingId();
       const title = String(data.title || "Instant meeting").trim();
       const hostName = String(data.host_name || "Host").trim();
       const hostUserId = String(data.host_user_id || `user_host_${Math.random().toString(36).slice(2, 8)}`).trim();
+      const nowUtc = new Date();
+      const curDate = nowUtc.toISOString().slice(0, 10);
+      const curTime = nowUtc.toISOString().slice(11, 19);
 
       await db.execute(
         `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, status, scheduled_date, scheduled_time)
-         VALUES (?, ?, ?, ?, 'active', CURDATE(), CURTIME())`,
-        [newMid, title, hostName, hostUserId]
+         VALUES (?, ?, ?, ?, 'active', ?, ?)`,
+        [newMid, title, hostName, hostUserId, curDate, curTime]
       );
 
       const meetingUrl = `${appBaseUrl}/meeting/${newMid}?role=host&title=Instant+meeting&instant=1`;
@@ -140,7 +146,10 @@ export async function POST(req: NextRequest) {
 
       case "lock": {
         const locked = data.locked ? 1 : 0;
-        await db.execute("UPDATE meetings SET is_locked = ? WHERE meeting_id = ?", [locked, mid]);
+        await db.execute(
+          "UPDATE meetings SET is_locked = ? WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+          [locked, mid, mid]
+        );
         return NextResponse.json({ success: true, is_locked: Boolean(locked) });
       }
 
@@ -148,12 +157,12 @@ export async function POST(req: NextRequest) {
         const active = data.active ? 1 : 0;
         const collab = data.collaborative ? 1 : 0;
         await db.execute(
-          "UPDATE meetings SET whiteboard_active = ?, whiteboard_collab = ? WHERE meeting_id = ?",
-          [active, collab, mid]
+          "UPDATE meetings SET whiteboard_active = ?, whiteboard_collab = ? WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+          [active, collab, mid, mid]
         );
         await db.execute(
-          "UPDATE whiteboard_sessions SET is_active = ?, collaborative = ? WHERE meeting_id = ?",
-          [active, collab, mid]
+          "UPDATE whiteboard_sessions SET is_active = ?, collaborative = ? WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+          [active, collab, mid, mid]
         );
         return NextResponse.json({
           success: true,
@@ -163,7 +172,10 @@ export async function POST(req: NextRequest) {
       }
 
       case "end": {
-        await db.execute("UPDATE meetings SET status = 'ended' WHERE meeting_id = ?", [mid]);
+        await db.execute(
+          "UPDATE meetings SET status = 'ended' WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+          [mid, mid]
+        );
         return NextResponse.json({ success: true, status: "ended" });
       }
 
@@ -179,12 +191,16 @@ export async function DELETE(req: NextRequest) {
   try {
     await ensureDatabaseSchema();
     const sp = req.nextUrl.searchParams;
-    const mid = (sp.get("mid") || "").replace(/\D/g, "");
+    const rawMid = sp.get("mid") || "";
+    const mid = normalizeMeetingId(rawMid);
     if (!mid) {
       return NextResponse.json({ error: "Missing meeting ID" }, { status: 400 });
     }
 
-    await db.execute("UPDATE meetings SET status = 'ended' WHERE meeting_id = ?", [mid]);
+    await db.execute(
+      "UPDATE meetings SET status = 'ended' WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+      [mid, mid]
+    );
     return NextResponse.json({ success: true, meeting_id: mid, status: "ended" });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

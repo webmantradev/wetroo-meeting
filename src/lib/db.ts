@@ -15,6 +15,7 @@ export const db =
     waitForConnections: true,
     connectionLimit: 10,
     charset: "utf8mb4",
+    timezone: "Z",
   });
 
 if (process.env.NODE_ENV !== "production") {

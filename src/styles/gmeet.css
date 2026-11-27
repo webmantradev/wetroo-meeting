@@ -777,6 +777,7 @@ body.gmeet-body {
   font-weight: 500;
   color: #1F1F1F;
   margin: 0 0 8px;
+  padding-right: 38px;
 }
 
 .gm-modal-sub {
@@ -886,26 +887,121 @@ body.gmeet-body {
   cursor: default;
 }
 
-/* Responsive adjustments */
+/* Responsive adjustments (Google Meet Mobile Parity - Zero Horizontal Scroll) */
 @media (max-width: 768px) {
   .gm-header {
-    padding: 0 16px;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    gap: 10px;
+  }
+  .gm-brand-title {
+    font-size: 19px;
+  }
+  .gm-header-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+  .gm-code-box {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 4px 4px 10px;
+    gap: 6px;
   }
   .gm-code-input {
-    width: 120px;
+    width: 100%;
+    min-width: 0;
+    flex: 1;
+    font-size: 13px;
+  }
+  .gm-btn-join {
+    padding: 6px 12px;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .gm-btn-new {
+    padding: 8px 14px;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .gm-dropdown {
+    left: auto;
+    right: 0;
+    width: 240px;
+    max-width: calc(100vw - 28px);
   }
   .gm-btn-notes {
     display: none;
   }
   .gm-sidebar {
-    width: 60px;
+    display: none;
+  }
+  .gm-layout {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
   }
   .gm-main {
-    padding: 16px;
+    padding: 16px 14px 40px;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .gm-date-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .gm-date-title {
+    font-size: 20px;
+  }
+  .gm-date-slider {
+    width: 100%;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .gm-slider-btn {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+  .gm-days-list {
+    flex: 1;
+    min-width: 0;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .gm-day-item {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    height: 52px;
+    padding: 0;
+  }
+  .gm-day-name {
+    font-size: 10px;
+  }
+  .gm-day-num {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+  }
+  .gm-cal-popover {
+    width: 272px;
+    max-width: calc(100vw - 28px);
   }
   .gm-safety-banner {
     flex-direction: column;
     align-items: flex-start;
+    gap: 12px;
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+  }
+  .gm-safety-left {
     gap: 12px;
   }
   .gm-safety-btn {
@@ -914,10 +1010,27 @@ body.gmeet-body {
   .gm-meeting-card {
     flex-direction: column;
     align-items: flex-start;
-    gap: 14px;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .gm-mc-left {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    width: 100%;
+  }
+  .gm-mc-divider {
+    display: none;
+  }
+  .gm-mc-meta {
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .gm-mc-actions {
     width: 100%;
     justify-content: flex-end;
+  }
+  .gm-empty-title {
+    font-size: 21px;
   }
 }

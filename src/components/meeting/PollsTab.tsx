@@ -36,15 +36,19 @@ export function PollsTab({
   const [newQuestion, setNewQuestion] = useState("");
   const [newOptions, setNewOptions] = useState(["", ""]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Fetch polls from MySQL API
+  // Fetch polls from MySQL API (no-store prevents stale browser/Next cache)
   const fetchPolls = useCallback(async () => {
     if (!meetingId) return;
     try {
-      const res = await fetch(`/api/polls?mid=${meetingId}&userId=${encodeURIComponent(userId)}`);
+      const res = await fetch(
+        `/api/polls?mid=${encodeURIComponent(meetingId)}&userId=${encodeURIComponent(userId)}`,
+        { cache: "no-store" }
+      );
       if (res.ok) {
         const data = await res.json();
-        setPolls(data.polls || []);
+        setPolls(Array.isArray(data.polls) ? data.polls : []);
       }
     } catch (e) {
       console.warn("Failed to fetch polls:", e);
@@ -55,6 +59,9 @@ export function PollsTab({
 
   useEffect(() => {
     fetchPolls();
+    // 4-second polling fallback so Windows & mobile stay synced even if DataChannel reconnects
+    const interval = setInterval(fetchPolls, 4000);
+    return () => clearInterval(interval);
   }, [fetchPolls]);
 
   // Real-time synchronization via LiveKit data channel
@@ -69,6 +76,7 @@ export function PollsTab({
   }, [registerPollListener, fetchPolls]);
 
   const handleVote = async (pollId: number, optIndex: number) => {
+    setErrorMsg(null);
     try {
       const res = await fetch("/api/polls", {
         method: "POST",
@@ -81,16 +89,21 @@ export function PollsTab({
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         await fetchPolls();
         onBroadcastPollUpdate?.();
+      } else {
+        setErrorMsg(data.error || "Could not record vote");
       }
     } catch (e) {
       console.warn("Failed to cast vote:", e);
+      setErrorMsg("Network error while voting. Please try again.");
     }
   };
 
   const handleEndPoll = async (pollId: number) => {
+    setErrorMsg(null);
     try {
       const res = await fetch("/api/polls", {
         method: "POST",
@@ -104,16 +117,24 @@ export function PollsTab({
       if (res.ok) {
         await fetchPolls();
         onBroadcastPollUpdate?.();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setErrorMsg(data.error || "Failed to end poll");
       }
     } catch (e) {
       console.warn("Failed to end poll:", e);
+      setErrorMsg("Network error while ending poll.");
     }
   };
 
   const handleCreatePoll = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg(null);
     const validOpts = newOptions.map((o) => o.trim()).filter(Boolean);
-    if (!newQuestion.trim() || validOpts.length < 2) return;
+    if (!newQuestion.trim() || validOpts.length < 2) {
+      setErrorMsg("Please enter a question and at least 2 options.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -130,32 +151,148 @@ export function PollsTab({
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setNewQuestion("");
         setNewOptions(["", ""]);
         setIsCreating(false);
         await fetchPolls();
         onBroadcastPollUpdate?.();
+      } else {
+        setErrorMsg(data.error || "Failed to create poll");
       }
     } catch (e) {
       console.warn("Failed to create poll:", e);
+      setErrorMsg("Network error while creating poll.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      {errorMsg && (
+        <div
+          style={{
+            margin: "8px 12px 0",
+            padding: "8px 12px",
+            borderRadius: "8px",
+            background: "#FEF2F2",
+            border: "1px solid #FECACA",
+            color: "#B91C1C",
+            fontSize: "12px",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "8px",
+          }}
+        >
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            style={{ fontWeight: 700, color: "#B91C1C", cursor: "pointer" }}
+            aria-label="Dismiss error"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <div
         className="polls scroll"
         id="polls"
-        style={{ flex: 1, overflowY: "auto", padding: "12px" }}
+        style={{ flex: 1, overflowY: "auto", padding: "12px", minHeight: 0 }}
       >
+        {/* Create Poll Form placed inside scrollable area so mobile keyboard never clips it */}
+        {isCreating && (
+          <form
+            onSubmit={handleCreatePoll}
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: "8px",
+              padding: "12px",
+              borderRadius: "12px",
+              border: "1px solid var(--line, #E3E8F0)",
+              background: "#F8FAFD",
+              marginBottom: "8px",
+            }}
+          >
+            <b style={{ fontSize: "13px", color: "var(--ink)" }}>New Poll</b>
+            <input
+              className="input"
+              style={{ height: "38px", fontSize: "13px" }}
+              placeholder="Ask a question..."
+              value={newQuestion}
+              onChange={(e) => setNewQuestion(e.target.value)}
+              required
+              autoFocus
+            />
+            {newOptions.map((opt, i) => (
+              <div key={i} style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+                <input
+                  className="input"
+                  style={{ height: "36px", fontSize: "13px", flex: 1 }}
+                  placeholder={`Option ${i + 1}`}
+                  value={opt}
+                  onChange={(e) => {
+                    const copy = [...newOptions];
+                    copy[i] = e.target.value;
+                    setNewOptions(copy);
+                  }}
+                  required
+                />
+                {newOptions.length > 2 && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title="Remove option"
+                    onClick={() => setNewOptions(newOptions.filter((_, idx) => idx !== i))}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setNewOptions([...newOptions, ""])}
+            >
+              + Add option
+            </button>
+            <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  setIsCreating(false);
+                  setNewQuestion("");
+                  setNewOptions(["", ""]);
+                  setErrorMsg(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                style={{ flex: 1 }}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? "Publishing..." : "Publish"}
+              </button>
+            </div>
+          </form>
+        )}
+
         {isLoading ? (
           <div style={{ textAlign: "center", padding: "24px", color: "var(--muted)" }}>
             Loading polls...
           </div>
-        ) : polls.length === 0 ? (
+        ) : polls.length === 0 && !isCreating ? (
           <div
             style={{
               textAlign: "center",
@@ -246,82 +383,28 @@ export function PollsTab({
         )}
       </div>
 
-      {/* Create Poll Section */}
-      <div
-        className="polls-f"
-        style={{ padding: "12px", borderTop: "1px solid var(--border)" }}
-      >
-        {!isCreating ? (
+      {/* Bottom Create Poll Button */}
+      {!isCreating && (
+        <div
+          className="polls-f"
+          style={{ padding: "12px", borderTop: "1px solid var(--line-2, #EEF1F6)" }}
+        >
           <button
             type="button"
             className="btn btn-primary btn-block"
             id="newPoll"
-            onClick={() => setIsCreating(true)}
+            onClick={() => {
+              setIsCreating(true);
+              setErrorMsg(null);
+            }}
           >
             <svg className="ic ic-sm">
               <use href="#i-plus"></use>
             </svg>{" "}
             Create poll
           </button>
-        ) : (
-          <form
-            onSubmit={handleCreatePoll}
-            style={{ display: "flex", flexDirection: "column", gap: "8px" }}
-          >
-            <input
-              className="input"
-              placeholder="Ask a question..."
-              value={newQuestion}
-              onChange={(e) => setNewQuestion(e.target.value)}
-              required
-              autoFocus
-            />
-            {newOptions.map((opt, i) => (
-              <input
-                key={i}
-                className="input"
-                placeholder={`Option ${i + 1}`}
-                value={opt}
-                onChange={(e) => {
-                  const copy = [...newOptions];
-                  copy[i] = e.target.value;
-                  setNewOptions(copy);
-                }}
-                required
-              />
-            ))}
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setNewOptions([...newOptions, ""])}
-            >
-              + Add option
-            </button>
-            <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                style={{ flex: 1 }}
-                onClick={() => {
-                  setIsCreating(false);
-                  setNewQuestion("");
-                  setNewOptions(["", ""]);
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn btn-primary btn-sm"
-                style={{ flex: 1 }}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? "Publishing..." : "Publish"}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

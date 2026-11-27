@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
+import { normalizeMeetingId } from "@/lib/utils";
 import { RowDataPacket, ResultSetHeader } from "mysql2";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     await ensureDatabaseSchema();
     const { searchParams } = new URL(req.url);
-    const mid = searchParams.get("mid");
+    const rawMid = searchParams.get("mid");
+    const mid = normalizeMeetingId(rawMid);
     const userId = searchParams.get("user_id") || searchParams.get("userId") || "";
 
     if (!mid) {
@@ -16,12 +20,15 @@ export async function GET(req: NextRequest) {
     // Fetch polls for this meeting
     const [polls] = await db.execute<RowDataPacket[]>(
       `SELECT id, meeting_id, question, creator_id, creator_name, is_open, created_at 
-       FROM polls WHERE meeting_id = ? ORDER BY id DESC`,
-      [mid]
+       FROM polls WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '') ORDER BY id DESC`,
+      [mid, mid]
     );
 
     if (polls.length === 0) {
-      return NextResponse.json({ polls: [] });
+      return NextResponse.json(
+        { polls: [] },
+        { headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
     }
 
     const pollIds = polls.map((p) => p.id);
@@ -84,7 +91,10 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    return NextResponse.json({ polls: formattedPolls });
+    return NextResponse.json(
+      { polls: formattedPolls },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (error: any) {
     console.error("GET /api/polls error:", error);
     return NextResponse.json({ error: error.message || "Failed to fetch polls" }, { status: 500 });
@@ -98,7 +108,8 @@ export async function POST(req: NextRequest) {
     const { action = "create" } = body;
 
     if (action === "create") {
-      const { mid, question, options, creator_id = "user_me", creator_name = "You" } = body;
+      const { mid: rawMid, question, options, creator_id = "user_me", creator_name = "You" } = body;
+      const mid = normalizeMeetingId(rawMid);
       if (!mid || !question || !Array.isArray(options) || options.length < 2) {
         return NextResponse.json(
           { error: "mid, question, and at least 2 options are required" },

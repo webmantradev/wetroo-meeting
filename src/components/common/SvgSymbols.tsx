@@ -1,13 +1,9 @@
 export function SvgSymbols() {
   return (
     <svg xmlns="http://www.w3.org/2000/svg" style={{ display: "none" }} aria-hidden="true">
-      {/* Wetroo / Meet Camera Logo */}
+      {/* Wetroo Brand Logo */}
       <symbol id="i-meet-logo" viewBox="0 0 192 192">
-        <path fill="#00832d" d="M136 60l36-28v128l-36-28z" />
-        <path fill="#0066da" d="M136 60H36a16 16 0 0 0-16 16v80h116z" />
-        <path fill="#e94235" d="M136 36H36A16 16 0 0 0 20 52v24h116z" />
-        <path fill="#2684fc" d="M20 76h116v40H20z" />
-        <path fill="#ffba00" d="M20 116h116v24a16 16 0 0 1-16 16H36a16 16 0 0 1-16-16z" />
+        <image href="/img/wetroo-logo.png" width="192" height="192" preserveAspectRatio="xMidYMid meet" />
       </symbol>
 
       {/* Keyboard */}
@@ -119,6 +115,7 @@ export function SvgSymbols() {
       <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></symbol>
       <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /></symbol>
       <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" /></symbol>
     </svg>
   );
 }

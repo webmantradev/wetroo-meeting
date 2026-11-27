@@ -1,18 +1,18 @@
 "use client";
+import { formatMeetingId, copyToClipboard, getInitials, normalizeMeetingId, generateMeetingId } from "@/lib/utils";
 
 import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { formatMeetingId, getInitials } from "@/lib/utils";
 
 function JoinLobbyContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const rawMid = (searchParams.get("mid") || "").replace(/\D/g, "");
+  const rawMid = searchParams.get("mid") || "";
   const role = searchParams.get("role") || "guest";
   const isHost = role === "host" || role === "admin";
-  const [mid] = useState(() => rawMid || String(Math.floor(1000000000 + Math.random() * 9000000000)));
+  const [mid] = useState(() => normalizeMeetingId(rawMid) || generateMeetingId());
 
   const [title, setTitle] = useState("Sales meeting");
   const [hostName, setHostName] = useState("Meeting Host");
@@ -188,7 +188,13 @@ function JoinLobbyContent() {
       <header className="p-head">
         <Link className="brand sm light" href="/">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/img/wetroo-mark.svg" alt="" />
+          <img
+            src="/img/wetroo-logo.png"
+            alt="Wetroo"
+            width={30}
+            height={30}
+            style={{ objectFit: "contain", borderRadius: "6px" }}
+          />
           <span>wetroo</span>
         </Link>
         <span className="tb-div" />

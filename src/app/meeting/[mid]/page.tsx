@@ -1,4 +1,5 @@
 "use client";
+import { formatMeetingId, copyToClipboard, getInitials, normalizeMeetingId, generateMeetingId } from "@/lib/utils";
 
 import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
@@ -18,16 +19,15 @@ import { NotesTab } from "@/components/meeting/NotesTab";
 import { PollsTab } from "@/components/meeting/PollsTab";
 import { FloatingReactions } from "@/components/meeting/FloatingReactions";
 import { getOrderedParticipants } from "@/lib/demoParticipants";
-import { formatMeetingId, copyToClipboard } from "@/lib/utils";
 
 function MeetingRoomContent() {
   const router = useRouter();
   const params = useParams();
   const searchParams = useSearchParams();
 
-  const rawMid = (params.mid as string) || searchParams.get("mid") || "4829153307";
-  const mid = rawMid.replace(/\D/g, "");
-  const formattedMid = formatMeetingId(mid || "4829153307");
+  const rawMid = (params.mid as string) || searchParams.get("mid") || "";
+  const [mid] = useState(() => normalizeMeetingId(rawMid) || generateMeetingId());
+  const formattedMid = formatMeetingId(mid);
 
   const initialName = searchParams.get("name") || "You";
   const role = searchParams.get("role") || "host";
@@ -40,13 +40,25 @@ function MeetingRoomContent() {
   // UI States
   const [layout, setLayout] = useState<"gallery" | "speaker">("gallery");
   const [pinnedId, setPinnedId] = useState<string | null>(null);
-  const [isPanelOpen, setIsPanelOpen] = useState(true);
+  // Default sidebar to closed so mobile phones and desktop open directly to the meeting video
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"people" | "chat" | "notes" | "polls">("people");
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [isReadyCardOpen, setIsReadyCardOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [originUrl, setOriginUrl] = useState("");
+  const [stableUserId, setStableUserId] = useState("user_me");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let uid = localStorage.getItem("wetroo_uid");
+    if (!uid) {
+      uid = `user_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem("wetroo_uid", uid);
+    }
+    setStableUserId(uid);
+  }, []);
 
   // Recording State
   const [isRecording, setIsRecording] = useState(true);
@@ -317,7 +329,7 @@ function MeetingRoomContent() {
     }
   };
 
-  const joinUrl = `${originUrl}/join?mid=${mid}`;
+  const joinUrl = `${originUrl}/${mid}`;
 
   const handleCopyLink = async () => {
     await copyToClipboard(joinUrl);
@@ -369,7 +381,7 @@ function MeetingRoomContent() {
             <section className="view view-board active" id="viewBoard">
               <WhiteboardCanvas
                 meetingId={mid}
-                userId={roomRef.current?.localParticipant.identity || "user_me"}
+                userId={roomRef.current?.localParticipant?.identity || stableUserId}
                 userName={initialName}
                 isHost={isHost}
                 onClose={() => toggleWhiteboard(false)}
@@ -490,7 +502,7 @@ function MeetingRoomContent() {
             <section className="pane active" data-pane="polls">
               <PollsTab
                 meetingId={mid}
-                userId={roomRef.current?.localParticipant.identity || "user_me"}
+                userId={roomRef.current?.localParticipant?.identity || stableUserId}
                 userName={initialName}
                 isHost={isHost}
                 onBroadcastPollUpdate={() => broadcastData("poll_update", {})}

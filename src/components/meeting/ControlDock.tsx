@@ -213,6 +213,19 @@ export function ControlDock({
           )}
         </button>
 
+        {/* Polls Panel Toggle */}
+        <button
+          type="button"
+          className={`d-btn ${isPanelOpen && activeTab === "polls" ? "active" : ""}`}
+          id="btnPolls"
+          data-tip="Polls"
+          onClick={() => onToggleTab("polls")}
+        >
+          <svg className="ic">
+            <use href="#i-poll"></use>
+          </svg>
+        </button>
+
         {/* Reactions Toggle */}
         <div className="d-wrap">
           <button

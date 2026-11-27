@@ -76,7 +76,13 @@ export default function SwaggerDocsPage() {
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/img/wetroo-mark.svg" alt="" width="32" height="32" />
+            <img
+              src="/img/wetroo-logo.png"
+              alt="Wetroo Meet"
+              width="32"
+              height="32"
+              style={{ objectFit: "contain", borderRadius: "6px" }}
+            />
             <span>wetroo meet</span>
           </Link>
           <span
