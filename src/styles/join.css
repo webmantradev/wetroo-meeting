@@ -2,7 +2,7 @@
 .muted { color: var(--muted); }
 
 /* =================== 1. Join page =================== */
-.join-page { min-height: 100vh; display: flex; flex-direction: column; background: #F5F7FB radial-gradient(900px 420px at 50% -120px, #E4ECFF 0%, transparent 70%); }
+.join-page { min-height: 100vh; display: flex; flex-direction: column; background: #F7F8F9 radial-gradient(900px 420px at 50% -120px, #EDE9FE 0%, transparent 70%); }
 .j-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 28px; }
 .j-head nav { display: flex; align-items: center; gap: 18px; }
 .j-link { color: var(--ink-2); font-weight: 500; font-size: 13px; }
@@ -15,7 +15,7 @@
 .input-lg { height: 48px; font-size: 15px; }
 .remember { margin: 0 0 20px; }
 .btn-lg { height: 48px; font-size: 15px; border-radius: 12px; }
-.btn-primary[disabled] { background: #A9C0FF; box-shadow: none; opacity: 1; }
+.btn-primary[disabled] { background: #C4B5FD; box-shadow: none; opacity: 1; }
 .j-terms { font-size: 12px; color: var(--muted); text-align: center; margin: 14px 0 0; line-height: 1.5; }
 .j-recent { border-top: 1px solid var(--line-2); margin-top: 22px; padding-top: 16px; }
 .j-recent h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }

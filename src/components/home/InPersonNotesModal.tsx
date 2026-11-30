@@ -52,11 +52,12 @@ export default function InPersonNotesModal({ isOpen, onClose, onShowToast }: InP
             rows={6}
             style={{
               width: "100%",
-              border: "1px solid #DADCE0",
-              borderRadius: "12px",
+              border: "1px solid #CBD5E1",
+              borderRadius: "10px",
               padding: "12px",
               fontFamily: "inherit",
-              fontSize: "14px",
+              fontSize: "13.5px",
+              color: "#0F172A",
               outline: "none",
             }}
             placeholder="Start typing notes here…"

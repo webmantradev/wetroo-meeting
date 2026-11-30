@@ -51,7 +51,7 @@ export default function SafetyBanner() {
               Wetroo Meeting uses robust end-to-end encryption for video, audio, and live
               collaborative whiteboards.
             </p>
-            <ul style={{ fontSize: "13.5px", color: "#444746", lineHeight: 1.6, paddingLeft: 20, margin: "0 0 20px" }}>
+            <ul style={{ fontSize: "13.5px", color: "#4B5563", lineHeight: 1.65, paddingLeft: 20, margin: "0 0 20px" }}>
               <li>
                 <b>Access Control:</b> Meetings can be locked by the host at any time.
               </li>

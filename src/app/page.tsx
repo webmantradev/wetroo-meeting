@@ -73,7 +73,7 @@ function HomePageContent() {
   };
 
   return (
-    <div className="gmeet-body min-h-screen flex flex-col bg-white">
+    <div className="gmeet-body min-h-screen flex flex-col">
       {/* 1. Top Header */}
       <HomeHeader
         onOpenCreateLater={() => setShowCreateLater(true)}
@@ -136,13 +136,14 @@ function HomePageContent() {
             bottom: 24,
             left: "50%",
             transform: "translateX(-50%)",
-            background: "#323232",
+            background: "#090127",
             color: "#fff",
-            fontSize: "14px",
+            fontSize: "13.5px",
+            fontWeight: 500,
             padding: "10px 20px",
-            borderRadius: "8px",
+            borderRadius: "10px",
             zIndex: 9999,
-            boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
+            boxShadow: "0 10px 24px rgba(9,1,39,0.28)",
           }}
         >
           {toastMessage}
