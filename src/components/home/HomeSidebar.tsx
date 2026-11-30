@@ -2,18 +2,44 @@
 
 import React from "react";
 
-export default function HomeSidebar() {
+export type HomeTab = "meetings" | "previous";
+
+interface HomeSidebarProps {
+  activeTab: HomeTab;
+  onSelectTab: (tab: HomeTab) => void;
+}
+
+export default function HomeSidebar({ activeTab, onSelectTab }: HomeSidebarProps) {
   return (
     <aside className="gm-sidebar">
-      {/* Meetings Tab (Calls option omitted as requested) */}
-      <div className="gm-nav-item active" title="Meetings">
+      <button
+        type="button"
+        className={`gm-nav-item ${activeTab === "meetings" ? "active" : ""}`}
+        onClick={() => onSelectTab("meetings")}
+        title="Scheduled Meetings"
+      >
         <div className="gm-nav-pill">
           <svg width="20" height="20">
             <use href="#i-calendar" />
           </svg>
         </div>
         <span className="gm-nav-label">Meetings</span>
-      </div>
+      </button>
+
+      <button
+        type="button"
+        className={`gm-nav-item ${activeTab === "previous" ? "active" : ""}`}
+        onClick={() => onSelectTab("previous")}
+        title="Previous Meetings"
+      >
+        <div className="gm-nav-pill">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="9" />
+            <polyline points="12 7 12 12 15.5 14" />
+          </svg>
+        </div>
+        <span className="gm-nav-label">Previous</span>
+      </button>
     </aside>
   );
 }

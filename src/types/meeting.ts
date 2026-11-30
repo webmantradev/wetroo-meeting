@@ -15,6 +15,7 @@ export interface MeetingRecord {
   updated_at?: string;
   meeting_date?: string;
   meeting_time?: string;
+  has_ai_notes?: boolean | number;
 }
 
 export interface ParticipantRecord {

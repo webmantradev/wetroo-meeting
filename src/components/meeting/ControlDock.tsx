@@ -30,6 +30,8 @@ interface ControlDockProps {
   onOpenInfo?: () => void;
   isLocked?: boolean;
   onToggleLock?: () => void;
+  isAiNotesEnabled?: boolean;
+  onToggleAiNotes?: () => void;
 }
 
 export function ControlDock({
@@ -60,6 +62,8 @@ export function ControlDock({
   onOpenInfo,
   isLocked = false,
   onToggleLock,
+  isAiNotesEnabled = false,
+  onToggleAiNotes,
 }: ControlDockProps) {
   const [showReactPop, setShowReactPop] = useState(false);
   const dockRef = useRef<HTMLElement>(null);
@@ -212,6 +216,26 @@ export function ControlDock({
             </span>
           )}
         </button>
+
+        {/* AI Note Taker Toggle */}
+        {onToggleAiNotes && (
+          <button
+            type="button"
+            className={`d-btn ${isAiNotesEnabled ? "active" : ""}`}
+            id="btnAiNotes"
+            data-tip={isAiNotesEnabled ? "AI Note Taker ON (click to pause)" : "Enable AI Note Taker"}
+            onClick={onToggleAiNotes}
+            style={
+              isAiNotesEnabled
+                ? { background: "#7539FF", color: "#FFFFFF", boxShadow: "0 0 0 3px rgba(117, 57, 255, 0.35)" }
+                : undefined
+            }
+          >
+            <svg className="ic">
+              <use href="#i-sparkle-mic"></use>
+            </svg>
+          </button>
+        )}
 
         {/* Polls Panel Toggle */}
         <button

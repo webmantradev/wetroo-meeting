@@ -3,17 +3,34 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { generateMeetingId, normalizeMeetingId } from "@/lib/utils";
+import { normalizeMeetingId, getInitials } from "@/lib/utils";
+import type { AuthUser } from "@/lib/auth";
 
 interface HomeHeaderProps {
+  user: AuthUser | null;
+  isAuthLoading: boolean;
+  onOpenLogin: (contextMsg?: string) => void;
+  onRequireUpgrade: (reason?: string) => void;
+  onLogout: () => void;
   onOpenCreateLater: () => void;
+  onStartInstant: () => void;
   onOpenInPersonNotes: () => void;
 }
 
-export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: HomeHeaderProps) {
+export default function HomeHeader({
+  user,
+  isAuthLoading,
+  onOpenLogin,
+  onRequireUpgrade,
+  onLogout,
+  onOpenCreateLater,
+  onStartInstant,
+  onOpenInPersonNotes,
+}: HomeHeaderProps) {
   const router = useRouter();
   const [codeInput, setCodeInput] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
 
   // Validate code or meeting link (e.g. "rsa-vwjb-hce", "rsavwjbhce", or full link)
   const rawClean = codeInput.replace(/[^a-zA-Z0-9]/g, "");
@@ -34,15 +51,16 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
     }
   };
 
-  const handleStartInstant = () => {
-    setIsDropdownOpen(false);
-    // Google Meet style meeting ID: xxx-yyyy-zzz (e.g. rsa-vwjb-hce)
-    const instantMid = generateMeetingId();
-    const savedName =
-      (typeof window !== "undefined" && localStorage.getItem("wetroo_name")) || "Host";
-    router.push(
-      `/meeting/${instantMid}?name=${encodeURIComponent(savedName)}&role=host&title=Instant+meeting&instant=1`
-    );
+  const handleNewClick = () => {
+    if (!user) {
+      onOpenLogin("Sign in with your paid Wetroo account to create a new meeting.");
+      return;
+    }
+    if (!user.isPaid) {
+      onRequireUpgrade(user.paidReason || undefined);
+      return;
+    }
+    setIsDropdownOpen((prev) => !prev);
   };
 
   return (
@@ -75,25 +93,25 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
             autoComplete="off"
             spellCheck="false"
           />
-          <button type="submit" className={`gm-btn-join ${isValid ? "active" : ""}`} disabled={!isValid}>
+          <button
+            type="submit"
+            className={`gm-btn-join ${isValid ? "active" : ""}`}
+            disabled={!isValid}
+          >
             Join
           </button>
         </form>
 
-        {/* "+ New" Pill Button with Dropdown */}
+        {/* "+ New" Button with Auth & Paid Gate */}
         <div style={{ position: "relative" }}>
-          <button
-            type="button"
-            className="gm-btn-new"
-            onClick={() => setIsDropdownOpen((prev) => !prev)}
-          >
+          <button type="button" className="gm-btn-new" onClick={handleNewClick}>
             <svg>
               <use href="#i-video-plus" />
             </svg>
             <span>New</span>
           </button>
 
-          {isDropdownOpen && (
+          {isDropdownOpen && user?.isPaid && (
             <div className="gm-dropdown">
               <button
                 type="button"
@@ -109,7 +127,14 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
                 <span>Create a meeting for later</span>
               </button>
 
-              <button type="button" className="gm-dropdown-item" onClick={handleStartInstant}>
+              <button
+                type="button"
+                className="gm-dropdown-item"
+                onClick={() => {
+                  setIsDropdownOpen(false);
+                  onStartInstant();
+                }}
+              >
                 <svg>
                   <use href="#i-plus" />
                 </svg>
@@ -119,7 +144,7 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
           )}
         </div>
 
-        {/* "In-person notes" Pill Button */}
+        {/* "In-person notes" Button */}
         <button type="button" className="gm-btn-notes" onClick={onOpenInPersonNotes}>
           <svg>
             <use href="#i-sparkle-mic" />
@@ -139,6 +164,71 @@ export default function HomeHeader({ onOpenCreateLater, onOpenInPersonNotes }: H
           </svg>
           <span>API Docs</span>
         </Link>
+
+        {/* Wetroo Account / Sign In */}
+        {!isAuthLoading && (
+          <div style={{ position: "relative" }}>
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  className="gm-user-chip"
+                  onClick={() => setIsUserMenuOpen((prev) => !prev)}
+                  title={`${user.fullname} (${user.plan || "Free"})`}
+                >
+                  <span className="gm-user-avatar">{getInitials(user.fullname)}</span>
+                  <span className="gm-user-name">{user.fullname}</span>
+                  <span className={`gm-plan-badge ${user.isPaid ? "paid" : "free"}`}>
+                    {user.isPaid ? user.plan || "Paid" : "Free"}
+                  </span>
+                </button>
+
+                {isUserMenuOpen && (
+                  <div className="gm-dropdown gm-user-dropdown">
+                    <div className="gm-user-menu-head">
+                      <b>{user.fullname}</b>
+                      <span>{user.email || user.phone}</span>
+                      <div className="gm-user-menu-plan">
+                        Plan: <b>{user.plan || "Free"}</b>
+                        {user.expiryDate ? ` · Valid till ${user.expiryDate}` : ""}
+                      </div>
+                    </div>
+                    {!user.isPaid && (
+                      <button
+                        type="button"
+                        className="gm-dropdown-item"
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          onRequireUpgrade(user.paidReason || undefined);
+                        }}
+                      >
+                        <span>Upgrade to Paid Plan</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="gm-dropdown-item gm-dropdown-danger"
+                      onClick={() => {
+                        setIsUserMenuOpen(false);
+                        onLogout();
+                      }}
+                    >
+                      <span>Sign out</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                className="gm-btn-login"
+                onClick={() => onOpenLogin()}
+              >
+                Sign in
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </header>
   );

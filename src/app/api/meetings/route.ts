@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { generateMeetingId, normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -9,20 +10,63 @@ export async function GET(req: NextRequest) {
     await ensureDatabaseSchema();
     const sp = req.nextUrl.searchParams;
     const date = sp.get("date");
+    const scope = sp.get("scope");
 
-    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    // Scope: Previous / All account meetings (requires Wetroo login)
+    if (scope === "previous" || scope === "all") {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) {
+        return NextResponse.json(
+          { success: true, authenticated: false, meetings: [] },
+          { headers: { "Cache-Control": "no-store, max-age=0" } }
+        );
+      }
+
       const [meetings]: any = await db.execute(
-        `SELECT id, meeting_id, title, host_name, status, is_locked,
-                COALESCE(scheduled_date, DATE(created_at)) AS meeting_date,
-                COALESCE(scheduled_time, TIME(created_at)) AS meeting_time,
-                created_at
-         FROM meetings
-         WHERE COALESCE(scheduled_date, DATE(created_at)) = ?
-         ORDER BY COALESCE(scheduled_time, TIME(created_at)) DESC, id DESC`,
-        [date]
+        `SELECT m.id, m.meeting_id, m.title, m.host_name, m.status, m.is_locked,
+                COALESCE(m.scheduled_date, DATE(m.created_at)) AS meeting_date,
+                COALESCE(m.scheduled_time, TIME(m.created_at)) AS meeting_time,
+                m.created_at,
+                (an.id IS NOT NULL AND (an.summary IS NOT NULL OR an.full_transcript IS NOT NULL)) AS has_ai_notes
+         FROM meetings m
+         LEFT JOIN meeting_ai_notes an ON an.meeting_id = m.meeting_id
+         WHERE m.account_user_id = ? OR m.host_user_id = ?
+         ORDER BY m.created_at DESC, m.id DESC
+         LIMIT 60`,
+        [authUser.id, String(authUser.id)]
+      );
+
+      return NextResponse.json(
+        { success: true, authenticated: true, scope, meetings },
+        { headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
+    }
+
+    // Daily meetings for calendar view (scoped strictly to logged-in account)
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) {
+        return NextResponse.json(
+          { success: true, authenticated: false, date, meetings: [] },
+          { headers: { "Cache-Control": "no-store, max-age=0" } }
+        );
+      }
+
+      const [meetings]: any = await db.execute(
+        `SELECT m.id, m.meeting_id, m.title, m.host_name, m.status, m.is_locked,
+                COALESCE(m.scheduled_date, DATE(m.created_at)) AS meeting_date,
+                COALESCE(m.scheduled_time, TIME(m.created_at)) AS meeting_time,
+                m.created_at,
+                (an.id IS NOT NULL AND (an.summary IS NOT NULL OR an.full_transcript IS NOT NULL)) AS has_ai_notes
+         FROM meetings m
+         LEFT JOIN meeting_ai_notes an ON an.meeting_id = m.meeting_id
+         WHERE (m.account_user_id = ? OR m.host_user_id = ?)
+           AND COALESCE(m.scheduled_date, DATE(m.created_at)) = ?
+         ORDER BY COALESCE(m.scheduled_time, TIME(m.created_at)) DESC, m.id DESC`,
+        [authUser.id, String(authUser.id), date]
       );
       return NextResponse.json(
-        { success: true, date, meetings },
+        { success: true, authenticated: true, date, meetings },
         { headers: { "Cache-Control": "no-store, max-age=0" } }
       );
     }
@@ -31,13 +75,21 @@ export async function GET(req: NextRequest) {
     const mid = normalizeMeetingId(rawMid);
 
     if (!mid) {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) {
+        return NextResponse.json({ success: true, authenticated: false, meetings: [] });
+      }
       const [meetings]: any = await db.execute(
         `SELECT meeting_id, title, host_name, status, is_locked, created_at, scheduled_date, scheduled_time
-         FROM meetings ORDER BY created_at DESC LIMIT 10`
+         FROM meetings
+         WHERE account_user_id = ? OR host_user_id = ?
+         ORDER BY created_at DESC LIMIT 20`,
+        [authUser.id, String(authUser.id)]
       );
-      return NextResponse.json({ success: true, meetings });
+      return NextResponse.json({ success: true, authenticated: true, meetings });
     }
 
+    // Public single-meeting lookup so invited guests can join by code/link
     const [rows]: any = await db.execute(
       "SELECT * FROM meetings WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
       [mid, mid]
@@ -76,54 +128,60 @@ export async function POST(req: NextRequest) {
     const mid = normalizeMeetingId(rawMid);
     const appBaseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 
-    // Action 1: Create a meeting for later (Google Meet style: xxx-yyyy-zzz)
-    if (action === "create_later") {
+    // Creating a meeting requires a logged-in PAID Wetroo user
+    if (action === "create_later" || action === "create_instant") {
+      const authUser = await getAuthenticatedUser(req);
+      if (!authUser) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "AUTH_REQUIRED",
+            error: "Please sign in with your Wetroo account to create a meeting.",
+          },
+          { status: 401 }
+        );
+      }
+
+      if (!authUser.isPaid) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: "PAID_REQUIRED",
+            error:
+              authUser.paidReason ||
+              "Only paid Wetroo plan users can create meetings. Please upgrade your plan.",
+          },
+          { status: 403 }
+        );
+      }
+
       const newMid = generateMeetingId();
-      const title = String(data.title || "Scheduled meeting").trim();
-      const hostName = String(data.host_name || "Host").trim();
-      const hostUserId = String(data.host_user_id || `user_host_${Math.random().toString(36).slice(2, 8)}`).trim();
+      const defaultTitle = action === "create_instant" ? "Instant meeting" : "Scheduled meeting";
+      const title = String(data.title || defaultTitle).trim();
+      const hostName = authUser.fullname || String(data.host_name || "Host").trim();
+      const hostUserId = String(authUser.id);
       const nowUtc = new Date();
       const schDate = data.date ? String(data.date).trim() : nowUtc.toISOString().slice(0, 10);
       const schTime = data.time ? String(data.time).trim() : nowUtc.toISOString().slice(11, 19);
+      const status = action === "create_instant" ? "active" : "waiting";
 
       await db.execute(
-        `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, status, scheduled_date, scheduled_time)
-         VALUES (?, ?, ?, ?, 'waiting', ?, ?)`,
-        [newMid, title, hostName, hostUserId, schDate, schTime]
+        `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, account_user_id, status, scheduled_date, scheduled_time)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [newMid, title, hostName, hostUserId, authUser.id, status, schDate, schTime]
       );
 
-      const meetingUrl = `${appBaseUrl}/${newMid}`;
+      const meetingUrl =
+        action === "create_instant"
+          ? `${appBaseUrl}/meeting/${newMid}?role=host&title=${encodeURIComponent(title)}&name=${encodeURIComponent(hostName)}&instant=1`
+          : `${appBaseUrl}/${newMid}`;
 
       return NextResponse.json({
         success: true,
         meeting_id: newMid,
         formatted_id: newMid,
         title,
-        url: meetingUrl,
-      });
-    }
-
-    // Action 2: Start an instant meeting (Google Meet style: xxx-yyyy-zzz)
-    if (action === "create_instant") {
-      const newMid = generateMeetingId();
-      const title = String(data.title || "Instant meeting").trim();
-      const hostName = String(data.host_name || "Host").trim();
-      const hostUserId = String(data.host_user_id || `user_host_${Math.random().toString(36).slice(2, 8)}`).trim();
-      const nowUtc = new Date();
-      const curDate = nowUtc.toISOString().slice(0, 10);
-      const curTime = nowUtc.toISOString().slice(11, 19);
-
-      await db.execute(
-        `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, status, scheduled_date, scheduled_time)
-         VALUES (?, ?, ?, ?, 'active', ?, ?)`,
-        [newMid, title, hostName, hostUserId, curDate, curTime]
-      );
-
-      const meetingUrl = `${appBaseUrl}/meeting/${newMid}?role=host&title=Instant+meeting&instant=1`;
-
-      return NextResponse.json({
-        success: true,
-        meeting_id: newMid,
+        host_name: hostName,
         url: meetingUrl,
       });
     }
@@ -134,15 +192,23 @@ export async function POST(req: NextRequest) {
 
     switch (action) {
       case "create": {
+        const authUser = await getAuthenticatedUser(req);
         const title = String(data.title || "Sales meeting").trim();
-        const hostName = String(data.host_name || "Host").trim();
-        const hostUserId = String(data.host_user_id || `user_host_${Math.random().toString(36).slice(2, 8)}`).trim();
+        const hostName = authUser?.fullname || String(data.host_name || "Host").trim();
+        const hostUserId = authUser
+          ? String(authUser.id)
+          : String(data.host_user_id || `user_host_${Math.random().toString(36).slice(2, 8)}`).trim();
+        const accountUserId = authUser ? authUser.id : null;
 
         await db.execute(
-          `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, status)
-           VALUES (?, ?, ?, ?, 'active')
-           ON DUPLICATE KEY UPDATE title = VALUES(title), host_name = VALUES(host_name), status = 'active'`,
-          [mid, title, hostName, hostUserId]
+          `INSERT INTO meetings (meeting_id, title, host_name, host_user_id, account_user_id, status)
+           VALUES (?, ?, ?, ?, ?, 'active')
+           ON DUPLICATE KEY UPDATE
+             title = VALUES(title),
+             host_name = VALUES(host_name),
+             account_user_id = COALESCE(account_user_id, VALUES(account_user_id)),
+             status = 'active'`,
+          [mid, title, hostName, hostUserId, accountUserId]
         );
         return NextResponse.json({ success: true, mid, title });
       }

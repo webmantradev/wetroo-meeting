@@ -1,21 +1,42 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, Suspense } from "react";
+import { useRouter } from "next/navigation";
 import HomeHeader from "@/components/home/HomeHeader";
-import HomeSidebar from "@/components/home/HomeSidebar";
+import HomeSidebar, { HomeTab } from "@/components/home/HomeSidebar";
 import DateSliderBar from "@/components/home/DateSliderBar";
-import CalendarPopover from "@/components/home/CalendarPopover";
 import SafetyBanner from "@/components/home/SafetyBanner";
 import MeetingCardList from "@/components/home/MeetingCardList";
 import CreateLaterModal from "@/components/home/CreateLaterModal";
 import InPersonNotesModal from "@/components/home/InPersonNotesModal";
+import LoginModal from "@/components/home/LoginModal";
+import UpgradePlanModal from "@/components/home/UpgradePlanModal";
+import MeetingNotesModal from "@/components/home/MeetingNotesModal";
 import { MeetingRecord } from "@/types/meeting";
+import type { AuthUser } from "@/lib/auth";
 
 function HomePageContent() {
+  const router = useRouter();
   const [selectedDate, setSelectedDate] = useState("2026-11-26");
   const [sliderCenterDate, setSliderCenterDate] = useState(() => new Date("2026-11-26T00:00:00"));
+  const [activeTab, setActiveTab] = useState<HomeTab>("meetings");
   const [meetings, setMeetings] = useState<MeetingRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
+  // Wetroo Auth State
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginContextMsg, setLoginContextMsg] = useState<string | null>(null);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
+  const [upgradeReason, setUpgradeReason] = useState<string | null>(null);
+
+  // Modals & Popovers
+  const [showCalendarPopover, setShowCalendarPopover] = useState(false);
+  const [showCreateLater, setShowCreateLater] = useState(false);
+  const [showInPersonNotes, setShowInPersonNotes] = useState(false);
+  const [viewNotesMeeting, setViewNotesMeeting] = useState<MeetingRecord | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const now = new Date();
@@ -24,24 +45,50 @@ function HomePageContent() {
     setSliderCenterDate(now);
   }, []);
 
-  // Modals & Popovers
-  const [showCalendarPopover, setShowCalendarPopover] = useState(false);
-  const [showCreateLater, setShowCreateLater] = useState(false);
-  const [showInPersonNotes, setShowInPersonNotes] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((current) => (current === msg ? null : current));
-    }, 3000);
+    }, 3200);
   }, []);
 
-  // Fetch meetings for selected date
-  const loadMeetings = useCallback(async (dateIso: string) => {
+  // Load current Wetroo session
+  const loadSession = useCallback(async () => {
+    setIsAuthLoading(true);
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      const data = await res.json();
+      if (data.authenticated && data.user) {
+        setUser(data.user);
+      } else {
+        setUser(null);
+      }
+    } catch {
+      setUser(null);
+    } finally {
+      setIsAuthLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSession();
+  }, [loadSession]);
+
+  // Fetch account-scoped meetings (daily or previous)
+  const loadMeetings = useCallback(async (dateIso: string, tab: HomeTab, currentUser: AuthUser | null) => {
+    if (!currentUser) {
+      setMeetings([]);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     try {
-      const res = await fetch(`/api/meetings?date=${encodeURIComponent(dateIso)}`);
+      const url =
+        tab === "previous"
+          ? "/api/meetings?scope=previous"
+          : `/api/meetings?date=${encodeURIComponent(dateIso)}`;
+      const res = await fetch(url, { cache: "no-store" });
       const data = await res.json();
       if (data.success && Array.isArray(data.meetings)) {
         setMeetings(data.meetings);
@@ -56,8 +103,10 @@ function HomePageContent() {
   }, []);
 
   useEffect(() => {
-    loadMeetings(selectedDate);
-  }, [selectedDate, loadMeetings]);
+    if (!isAuthLoading) {
+      loadMeetings(selectedDate, activeTab, user);
+    }
+  }, [selectedDate, activeTab, user, isAuthLoading, loadMeetings]);
 
   const handleSelectDate = (dateIso: string) => {
     setSelectedDate(dateIso);
@@ -72,29 +121,128 @@ function HomePageContent() {
     });
   };
 
+  const openLogin = useCallback((msg?: string) => {
+    setLoginContextMsg(msg || null);
+    setShowLoginModal(true);
+  }, []);
+
+  const openUpgrade = useCallback((reason?: string) => {
+    setUpgradeReason(reason || null);
+    setShowUpgradeModal(true);
+  }, []);
+
+  const handleLoginSuccess = useCallback(
+    (loggedInUser: AuthUser) => {
+      setUser(loggedInUser);
+      setShowLoginModal(false);
+      setLoginContextMsg(null);
+      showToast(`Signed in as ${loggedInUser.fullname}`);
+    },
+    [showToast]
+  );
+
+  const handleLogout = useCallback(async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    setUser(null);
+    setMeetings([]);
+    showToast("Signed out of Wetroo Meet");
+  }, [showToast]);
+
+  const handleOpenCreateLater = useCallback(() => {
+    if (!user) {
+      openLogin("Sign in with your paid Wetroo account to create a meeting.");
+      return;
+    }
+    if (!user.isPaid) {
+      openUpgrade(user.paidReason || undefined);
+      return;
+    }
+    setShowCreateLater(true);
+  }, [user, openLogin, openUpgrade]);
+
+  const handleStartInstant = useCallback(async () => {
+    if (!user) {
+      openLogin("Sign in with your paid Wetroo account to start an instant meeting.");
+      return;
+    }
+    if (!user.isPaid) {
+      openUpgrade(user.paidReason || undefined);
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/meetings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_instant",
+          title: "Instant meeting",
+          host_name: user.fullname,
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 401 || data.code === "AUTH_REQUIRED") {
+        openLogin("Please sign in to start an instant meeting.");
+        return;
+      }
+      if (res.status === 403 || data.code === "PAID_REQUIRED") {
+        openUpgrade(data.error);
+        return;
+      }
+      if (data.success && data.meeting_id) {
+        router.push(
+          `/meeting/${data.meeting_id}?name=${encodeURIComponent(user.fullname)}&role=host&title=Instant+meeting&instant=1`
+        );
+      } else {
+        showToast(data.error || "Unable to start meeting");
+      }
+    } catch {
+      showToast("Network error starting meeting");
+    }
+  }, [user, openLogin, openUpgrade, router, showToast]);
+
   return (
     <div className="gmeet-body min-h-screen flex flex-col">
       {/* 1. Top Header */}
       <HomeHeader
-        onOpenCreateLater={() => setShowCreateLater(true)}
+        user={user}
+        isAuthLoading={isAuthLoading}
+        onOpenLogin={openLogin}
+        onRequireUpgrade={openUpgrade}
+        onLogout={handleLogout}
+        onOpenCreateLater={handleOpenCreateLater}
+        onStartInstant={handleStartInstant}
         onOpenInPersonNotes={() => setShowInPersonNotes(true)}
       />
 
       {/* 2. Page Layout: Sidebar + Main Content */}
       <div className="gm-layout">
-        <HomeSidebar />
+        <HomeSidebar activeTab={activeTab} onSelectTab={setActiveTab} />
 
         <main className="gm-main">
-          {/* Top Date & Calendar Bar */}
-          <DateSliderBar
-            selectedDate={selectedDate}
-            onSelectDate={handleSelectDate}
-            sliderCenterDate={sliderCenterDate}
-            onChangeSliderWindow={handleChangeSliderWindow}
-            showCalendarPopover={showCalendarPopover}
-            onToggleCalendarPopover={() => setShowCalendarPopover((prev) => !prev)}
-            onCloseCalendarPopover={() => setShowCalendarPopover(false)}
-          />
+          {/* Top Date & Calendar Bar (or Previous Meetings Heading) */}
+          {activeTab === "meetings" ? (
+            <DateSliderBar
+              selectedDate={selectedDate}
+              onSelectDate={handleSelectDate}
+              sliderCenterDate={sliderCenterDate}
+              onChangeSliderWindow={handleChangeSliderWindow}
+              showCalendarPopover={showCalendarPopover}
+              onToggleCalendarPopover={() => setShowCalendarPopover((prev) => !prev)}
+              onCloseCalendarPopover={() => setShowCalendarPopover(false)}
+            />
+          ) : (
+            <div className="gm-date-bar">
+              <div className="gm-date-left">
+                <span className="gm-date-title">Previous Meetings</span>
+              </div>
+              {user && (
+                <span style={{ fontSize: 13, color: "#64748B" }}>
+                  Account: <b style={{ color: "#0F172A" }}>{user.fullname}</b>
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Safety Information Banner */}
           <SafetyBanner />
@@ -103,9 +251,14 @@ function HomePageContent() {
           <div className="gm-meetings-area">
             <MeetingCardList
               meetings={meetings}
-              isLoading={isLoading}
+              isLoading={isLoading || isAuthLoading}
               selectedDate={selectedDate}
-              onOpenNewDropdown={() => setShowCreateLater(true)}
+              isAuthenticated={Boolean(user)}
+              isPreviousView={activeTab === "previous"}
+              userName={user?.fullname}
+              onOpenNewDropdown={handleOpenCreateLater}
+              onOpenLogin={() => openLogin("Sign in with your Wetroo account to view your meetings.")}
+              onViewAiNotes={(m) => setViewNotesMeeting(m)}
               onShowToast={showToast}
             />
           </div>
@@ -113,18 +266,42 @@ function HomePageContent() {
       </div>
 
       {/* Modals */}
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onSuccess={handleLoginSuccess}
+        contextMessage={loginContextMsg}
+      />
+
+      <UpgradePlanModal
+        isOpen={showUpgradeModal}
+        user={user}
+        reason={upgradeReason}
+        onClose={() => setShowUpgradeModal(false)}
+      />
+
       <CreateLaterModal
         isOpen={showCreateLater}
+        user={user}
         onClose={() => {
           setShowCreateLater(false);
-          loadMeetings(selectedDate);
+          loadMeetings(selectedDate, activeTab, user);
         }}
         onShowToast={showToast}
+        onAuthRequired={() => openLogin("Sign in with your paid Wetroo account to create a meeting.")}
+        onPaidRequired={(reason) => openUpgrade(reason)}
       />
 
       <InPersonNotesModal
         isOpen={showInPersonNotes}
         onClose={() => setShowInPersonNotes(false)}
+        onShowToast={showToast}
+      />
+
+      <MeetingNotesModal
+        meetingId={viewNotesMeeting?.meeting_id || null}
+        meetingTitle={viewNotesMeeting?.title || "Meeting"}
+        onClose={() => setViewNotesMeeting(null)}
         onShowToast={showToast}
       />
 

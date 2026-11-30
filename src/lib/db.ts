@@ -168,6 +168,64 @@ export async function ensureDatabaseSchema() {
         INDEX (\`poll_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    // 9. Ensure meetings.account_user_id column exists for account-scoped meetings
+    const [accCols]: any = await db.execute(
+      `SHOW COLUMNS FROM \`meetings\` LIKE 'account_user_id'`
+    );
+    if (!Array.isArray(accCols) || accCols.length === 0) {
+      await db.execute(
+        `ALTER TABLE \`meetings\` ADD COLUMN \`account_user_id\` INT DEFAULT NULL AFTER \`host_user_id\`, ADD INDEX \`idx_meetings_account_user_id\` (\`account_user_id\`)`
+      );
+    }
+
+    // 10. Meeting Reviews Table (Post-meeting feedback capture)
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`meeting_reviews\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`meeting_id\` VARCHAR(32) NOT NULL,
+        \`user_id\` INT DEFAULT NULL,
+        \`reviewer_name\` VARCHAR(120) DEFAULT NULL,
+        \`rating\` TINYINT NOT NULL,
+        \`tags\` VARCHAR(255) DEFAULT NULL,
+        \`comment\` TEXT DEFAULT NULL,
+        \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX (\`meeting_id\`),
+        INDEX (\`user_id\`),
+        INDEX (\`rating\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 11. AI Note Taker — Live Meeting Transcript Segments
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`meeting_transcripts\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`meeting_id\` VARCHAR(32) NOT NULL,
+        \`speaker_name\` VARCHAR(120) NOT NULL,
+        \`speaker_user_id\` VARCHAR(100) DEFAULT NULL,
+        \`text\` TEXT NOT NULL,
+        \`spoken_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX (\`meeting_id\`),
+        INDEX (\`spoken_at\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 12. AI Note Taker — Structured AI Notes & Full Transcript
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`meeting_ai_notes\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`meeting_id\` VARCHAR(32) NOT NULL UNIQUE,
+        \`account_user_id\` INT DEFAULT NULL,
+        \`is_enabled\` TINYINT(1) DEFAULT 0,
+        \`summary\` LONGTEXT DEFAULT NULL,
+        \`key_points_json\` LONGTEXT DEFAULT NULL,
+        \`action_items_json\` LONGTEXT DEFAULT NULL,
+        \`full_transcript\` LONGTEXT DEFAULT NULL,
+        \`updated_at\` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX (\`meeting_id\`),
+        INDEX (\`account_user_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
     } catch (err) {
       global.meetingSchemaReady = undefined;
       console.warn("Schema initialization check notice:", err);

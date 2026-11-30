@@ -4,6 +4,7 @@ import { formatMeetingId, copyToClipboard, getInitials, normalizeMeetingId, gene
 import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { useLiveKitRoom, ParticipantUI } from "@/hooks/useLiveKitRoom";
+import { useAiNoteTaker } from "@/hooks/useAiNoteTaker";
 import { ChatMessageRecord } from "@/types/meeting";
 import { SvgSymbols } from "@/components/common/SvgSymbols";
 import { MeetingTopBar } from "@/components/meeting/MeetingTopBar";
@@ -18,6 +19,7 @@ import { ChatTab } from "@/components/meeting/ChatTab";
 import { NotesTab } from "@/components/meeting/NotesTab";
 import { PollsTab } from "@/components/meeting/PollsTab";
 import { FloatingReactions } from "@/components/meeting/FloatingReactions";
+import MeetingEndedView from "@/components/meeting/MeetingEndedView";
 import { getOrderedParticipants } from "@/lib/demoParticipants";
 
 function MeetingRoomContent() {
@@ -49,6 +51,7 @@ function MeetingRoomContent() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [originUrl, setOriginUrl] = useState("");
   const [stableUserId, setStableUserId] = useState("user_me");
+  const [hasLeftMeeting, setHasLeftMeeting] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -87,6 +90,27 @@ function MeetingRoomContent() {
   const handleKickSelf = useCallback(() => {
     router.push("/");
   }, [router]);
+
+  // AI Note Taker (live speech-to-text transcript + AI summary saved to DB)
+  const aiNoteTaker = useAiNoteTaker({
+    meetingId: mid,
+    meetingTitle: initialTitle,
+    speakerName: initialName,
+    speakerUserId: stableUserId,
+    onToast: showToast,
+  });
+
+  const handleSaveManualNotes = useCallback(
+    (html: string) => {
+      setNotes(html);
+      fetch("/api/notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mid, type: "meeting", notes: html, username: initialName }),
+      }).catch(() => {});
+    },
+    [mid, initialName]
+  );
 
   // LiveKit hook
   const {
@@ -311,8 +335,11 @@ function MeetingRoomContent() {
     }
   };
 
-  const handleLeaveMeeting = () => {
+  const handleLeaveMeeting = async () => {
     if (confirm("Are you sure you want to leave this meeting?")) {
+      const hadAiNotes = aiNoteTaker.isEnabled || aiNoteTaker.transcript.length > 0;
+      aiNoteTaker.stopNoteTaker();
+
       if (roomRef.current) {
         roomRef.current.disconnect();
       }
@@ -325,9 +352,45 @@ function MeetingRoomContent() {
           user_id: roomRef.current?.localParticipant.identity || "user_me",
         }),
       }).catch(() => {});
-      router.push("/");
+      if (isHost) {
+        fetch("/api/meetings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "end", mid }),
+        }).catch(() => {});
+      }
+      if (hadAiNotes) {
+        aiNoteTaker.generateSummary(notes, true).catch(() => {});
+      }
+      setHasLeftMeeting(true);
     }
   };
+
+  const handleRejoinMeeting = () => {
+    if (typeof window !== "undefined") {
+      window.location.reload();
+    } else {
+      setHasLeftMeeting(false);
+    }
+  };
+
+  if (hasLeftMeeting) {
+    return (
+      <>
+        <SvgSymbols />
+        <MeetingEndedView
+          mid={mid}
+          formattedMid={formattedMid}
+          title={initialTitle}
+          userName={initialName}
+          aiNotes={aiNoteTaker.aiNotes}
+          transcript={aiNoteTaker.transcript}
+          isGeneratingNotes={aiNoteTaker.isGenerating}
+          onRejoin={handleRejoinMeeting}
+        />
+      </>
+    );
+  }
 
   const joinUrl = `${originUrl}/${mid}`;
 
@@ -429,6 +492,15 @@ function MeetingRoomContent() {
             }}
             isLocked={isLocked}
             onToggleLock={handleToggleLock}
+            isAiNotesEnabled={aiNoteTaker.isEnabled}
+            onToggleAiNotes={() => {
+              const turningOn = !aiNoteTaker.isEnabled;
+              aiNoteTaker.toggleEnabled();
+              if (turningOn) {
+                setActiveTab("notes");
+                setIsPanelOpen(true);
+              }
+            }}
           />
 
           {/* Bottom Left Bar */}
@@ -494,7 +566,21 @@ function MeetingRoomContent() {
 
           {activeTab === "notes" && (
             <section className="pane active" data-pane="notes">
-              <NotesTab notes={notes} onChangeNotes={setNotes} />
+              <NotesTab
+                notes={notes}
+                onChangeNotes={handleSaveManualNotes}
+                isAiEnabled={aiNoteTaker.isEnabled}
+                isListening={aiNoteTaker.isListening}
+                isSupported={aiNoteTaker.isSupported}
+                isGenerating={aiNoteTaker.isGenerating}
+                interimText={aiNoteTaker.interimText}
+                transcript={aiNoteTaker.transcript}
+                aiNotes={aiNoteTaker.aiNotes}
+                statusError={aiNoteTaker.statusError}
+                onToggleAi={aiNoteTaker.toggleEnabled}
+                onGenerateAiNotes={() => aiNoteTaker.generateSummary(notes)}
+                onShowToast={showToast}
+              />
             </section>
           )}
 
