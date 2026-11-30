@@ -2,16 +2,23 @@ import mysql from "mysql2/promise";
 
 declare global {
   var mysqlPool: mysql.Pool | undefined;
+  var meetingSchemaReady: Promise<void> | undefined;
 }
 
+const isProduction = process.env.NODE_ENV === "production";
+
+// Matches includes/database.php:
+//   Live (production): wetroo_datasecure (user: wetroo_admin)
+//   Local (dev):       wetroodb          (user: root)
+// Any explicit DB_* environment variables always take precedence.
 export const db =
   global.mysqlPool ||
   mysql.createPool({
     host: process.env.DB_HOST || "127.0.0.1",
     port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER || "root",
-    password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "wetroo_meeting",
+    user: process.env.DB_USER || (isProduction ? "wetroo_admin" : "root"),
+    password: process.env.DB_PASSWORD ?? (isProduction ? "@N1jr2p\\S7ySG&q>x" : ""),
+    database: process.env.DB_NAME || (isProduction ? "wetroo_datasecure" : "wetroodb"),
     waitForConnections: true,
     connectionLimit: 10,
     charset: "utf8mb4",
@@ -23,10 +30,15 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 /**
- * Ensure database schema tables exist (idempotent, no fake sample data)
+ * Ensure database schema tables exist (idempotent, runs once per server process).
  */
 export async function ensureDatabaseSchema() {
-  try {
+  if (global.meetingSchemaReady) {
+    return global.meetingSchemaReady;
+  }
+
+  global.meetingSchemaReady = (async () => {
+    try {
     // 1. Meetings Table
     await db.execute(`
       CREATE TABLE IF NOT EXISTS \`meetings\` (
@@ -156,7 +168,11 @@ export async function ensureDatabaseSchema() {
         INDEX (\`poll_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
-  } catch (err) {
-    console.warn("Schema initialization check notice:", err);
-  }
+    } catch (err) {
+      global.meetingSchemaReady = undefined;
+      console.warn("Schema initialization check notice:", err);
+    }
+  })();
+
+  return global.meetingSchemaReady;
 }
