@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { normalizeRecordingDate, uploadRecordingToGoogleDrive } from "@/lib/gdrive";
+import { getPublicOrigin, normalizeRecordingDate, uploadRecordingToGoogleDrive } from "@/lib/gdrive";
 import { normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
       fileName,
       mimeType,
       buffer,
-      requestOrigin: req.nextUrl.origin,
+      requestOrigin: getPublicOrigin(req),
       dateFolder,
     });
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { buildGoogleDriveAuthUrl } from "@/lib/gdrive";
+import { buildGoogleDriveAuthUrl, getPublicOrigin } from "@/lib/gdrive";
 
 export const dynamic = "force-dynamic";
 
@@ -8,6 +8,7 @@ export async function GET(req: NextRequest) {
   const authUser = await getAuthenticatedUser(req);
   const popup = req.nextUrl.searchParams.get("popup") === "1";
   const returnTo = req.nextUrl.searchParams.get("returnTo") || "/";
+  const requestOrigin = getPublicOrigin(req);
 
   if (!authUser) {
     if (popup) {
@@ -24,10 +25,9 @@ export async function GET(req: NextRequest) {
         { status: 401, headers: { "Content-Type": "text/html; charset=utf-8" } }
       );
     }
-    return NextResponse.redirect(new URL("/?login=1", req.url));
+    return NextResponse.redirect(`${requestOrigin}/?login=1`);
   }
 
-  const requestOrigin = req.nextUrl.origin;
   const authUrl = buildGoogleDriveAuthUrl({
     userId: authUser.id,
     returnTo,

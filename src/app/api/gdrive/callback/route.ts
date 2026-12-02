@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   exchangeCodeForTokens,
   fetchGoogleUserProfile,
+  getPublicOrigin,
   saveGDriveTokens,
   verifyOAuthState,
 } from "@/lib/gdrive";
@@ -64,23 +65,24 @@ export async function GET(req: NextRequest) {
 
   const state = verifyOAuthState(stateParam);
   const isPopup = state ? state.popup : true;
+  const publicOrigin = getPublicOrigin(req);
 
   if (error) {
     if (isPopup) {
       return renderPopupResultHtml({ ok: false, error: `Google OAuth denied: ${error}` });
     }
-    return NextResponse.redirect(new URL(`/?gdrive_error=${encodeURIComponent(error)}`, req.url));
+    return NextResponse.redirect(`${publicOrigin}/?gdrive_error=${encodeURIComponent(error)}`);
   }
 
   if (!code || !state) {
     if (isPopup) {
       return renderPopupResultHtml({ ok: false, error: "Invalid or expired OAuth state." });
     }
-    return NextResponse.redirect(new URL("/?gdrive_error=invalid_state", req.url));
+    return NextResponse.redirect(`${publicOrigin}/?gdrive_error=invalid_state`);
   }
 
   try {
-    const tokens = await exchangeCodeForTokens(code, req.nextUrl.origin);
+    const tokens = await exchangeCodeForTokens(code, publicOrigin);
     const profile = await fetchGoogleUserProfile(tokens.access_token);
 
     await saveGDriveTokens({
@@ -101,7 +103,7 @@ export async function GET(req: NextRequest) {
     }
 
     const safeReturn = state.returnTo.startsWith("/") ? state.returnTo : "/";
-    const redirectUrl = new URL(safeReturn, req.url);
+    const redirectUrl = new URL(safeReturn, publicOrigin);
     redirectUrl.searchParams.set("gdrive", "1");
     return NextResponse.redirect(redirectUrl);
   } catch (err: any) {
@@ -110,7 +112,7 @@ export async function GET(req: NextRequest) {
       return renderPopupResultHtml({ ok: false, error: err.message || "Connection failed" });
     }
     return NextResponse.redirect(
-      new URL(`/?gdrive_error=${encodeURIComponent(err.message || "failed")}`, req.url)
+      `${publicOrigin}/?gdrive_error=${encodeURIComponent(err.message || "failed")}`
     );
   }
 }

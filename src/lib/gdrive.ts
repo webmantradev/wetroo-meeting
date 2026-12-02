@@ -1,5 +1,30 @@
 import crypto from "crypto";
+import type { NextRequest } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
+
+/**
+ * Resolve the true public origin (e.g. https://meet.wetroo.com) behind Nginx/reverse proxies.
+ * Next.js `req.nextUrl.origin` often resolves to the internal listen address (http://localhost:3005).
+ */
+export function getPublicOrigin(req: NextRequest): string {
+  const fwdHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const host = fwdHost || req.headers.get("host")?.trim() || "";
+  const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+
+  if (host && !host.startsWith("localhost") && !host.startsWith("127.0.0.1")) {
+    const proto = fwdProto || "https";
+    return `${proto}://${host}`.replace(/\/$/, "");
+  }
+
+  const configured = (process.env.NEXT_PUBLIC_APP_URL || "").trim();
+  if (configured) return configured.replace(/\/$/, "");
+
+  if (process.env.NODE_ENV === "production") {
+    return "https://meet.wetroo.com";
+  }
+
+  return req.nextUrl.origin.replace(/\/$/, "");
+}
 
 const DEFAULT_GOOGLE_CLIENT_ID =
   "439050315677-ksin9porf0f39rmvqoipgbhlia24g0pr.apps.googleusercontent.com";
@@ -520,5 +545,68 @@ export async function uploadRecordingToGoogleDrive(params: {
       uploadData.webViewLink || `https://drive.google.com/file/d/${uploadData.id}/view`,
     googleEmail: tokenRecord.google_email,
     folderPath,
+  };
+}
+
+/**
+ * Start a Google Drive Resumable Upload session so the browser can PUT the
+ * recording blob directly to Google Drive (bypasses Nginx/Next.js body limits).
+ */
+export async function createResumableUploadSession(params: {
+  accountUserId: number;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  requestOrigin: string;
+  dateFolder?: string;
+}): Promise<{
+  uploadUrl: string;
+  fileName: string;
+  folderPath: string;
+  googleEmail: string | null;
+}> {
+  const { accessToken, tokenRecord } = await getValidGDriveAccessToken(
+    params.accountUserId,
+    params.requestOrigin
+  );
+  const rootFolderId = await ensureWetrooRecordingsFolder(accessToken, tokenRecord);
+  const dateFolder = normalizeRecordingDate(params.dateFolder);
+  const folderId = await ensureChildFolder(accessToken, rootFolderId, dateFolder);
+  const folderPath = `Wetroo Meet Recordings/${dateFolder}`;
+
+  const initRes = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink,size",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": params.mimeType,
+        ...(params.fileSize > 0 ? { "X-Upload-Content-Length": String(params.fileSize) } : {}),
+        Origin: params.requestOrigin,
+      },
+      body: JSON.stringify({
+        name: params.fileName,
+        parents: [folderId],
+        mimeType: params.mimeType,
+      }),
+    }
+  );
+
+  const uploadUrl = initRes.headers.get("location");
+  if (!initRes.ok || !uploadUrl) {
+    let errMsg = "Could not start Google Drive upload session";
+    try {
+      const errData = await initRes.json();
+      errMsg = errData?.error?.message || errMsg;
+    } catch {}
+    throw new Error(errMsg);
+  }
+
+  return {
+    uploadUrl,
+    fileName: params.fileName,
+    folderPath,
+    googleEmail: tokenRecord.google_email,
   };
 }
