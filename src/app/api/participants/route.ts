@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
+import { getAuthenticatedUser } from "@/lib/auth";
 import { normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -53,18 +54,27 @@ export async function POST(req: NextRequest) {
         const isCamOff = data.is_camera_off ? 1 : 0;
         const handRaised = data.hand_raised ? 1 : 0;
 
+        let email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
+        if (!email) {
+          const authUser = await getAuthenticatedUser(req).catch(() => null);
+          if (authUser?.email) {
+            email = authUser.email.trim().toLowerCase();
+          }
+        }
+
         await db.execute(
-          `INSERT INTO participants (meeting_id, user_id, name, role, is_muted, is_camera_off, hand_raised, status, joined_at, last_seen)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'joined', NOW(), NOW())
+          `INSERT INTO participants (meeting_id, user_id, name, email, role, is_muted, is_camera_off, hand_raised, status, joined_at, last_seen)
+           VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, 'joined', NOW(), NOW())
            ON DUPLICATE KEY UPDATE
              name = VALUES(name),
+             email = COALESCE(NULLIF(VALUES(email), ''), email),
              role = VALUES(role),
              is_muted = VALUES(is_muted),
              is_camera_off = VALUES(is_camera_off),
              hand_raised = VALUES(hand_raised),
              status = 'joined',
              last_seen = NOW()`,
-          [mid, userId, name, role, isMuted, isCamOff, handRaised]
+          [mid, userId, name, email, role, isMuted, isCamOff, handRaised]
         );
 
         return NextResponse.json({ success: true, action: "heartbeat" });

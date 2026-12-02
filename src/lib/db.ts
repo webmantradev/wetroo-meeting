@@ -73,6 +73,7 @@ export async function ensureDatabaseSchema() {
         \`meeting_id\` VARCHAR(32) NOT NULL,
         \`user_id\` VARCHAR(100) NOT NULL,
         \`name\` VARCHAR(100) NOT NULL,
+        \`email\` VARCHAR(255) DEFAULT NULL,
         \`role\` ENUM('host', 'cohost', 'guest') DEFAULT 'guest',
         \`is_muted\` TINYINT(1) DEFAULT 0,
         \`is_camera_off\` TINYINT(1) DEFAULT 0,
@@ -263,6 +264,28 @@ export async function ensureDatabaseSchema() {
         \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
         INDEX (\`meeting_id\`),
         INDEX (\`account_user_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Ensure participants.email exists on existing deployments
+    try {
+      await db.execute(`ALTER TABLE \`participants\` ADD COLUMN \`email\` VARCHAR(255) DEFAULT NULL AFTER \`name\``);
+    } catch {
+      // Column already exists
+    }
+
+    // 15. Post-Meeting Recap Email Log (deduplicates emails per participant per meeting)
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`meeting_recap_emails\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`meeting_id\` VARCHAR(32) NOT NULL,
+        \`recipient_email\` VARCHAR(255) NOT NULL,
+        \`recipient_name\` VARCHAR(150) DEFAULT NULL,
+        \`status\` VARCHAR(32) DEFAULT 'sent',
+        \`error_message\` TEXT DEFAULT NULL,
+        \`sent_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY \`unique_meeting_recipient\` (\`meeting_id\`, \`recipient_email\`),
+        INDEX (\`meeting_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
     } catch (err) {

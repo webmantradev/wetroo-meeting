@@ -18,6 +18,7 @@ function JoinLobbyContent() {
   const [hostName, setHostName] = useState("Meeting Host");
   const [displayName, setDisplayName] = useState("");
   const [nameError, setNameError] = useState(false);
+  const [participantEmail, setParticipantEmail] = useState("");
 
   // Hardware states
   const [micOn, setMicOn] = useState(true);
@@ -38,6 +39,22 @@ function JoinLobbyContent() {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+
+  // Fetch meeting details & prefill email from saved localStorage or Wetroo session
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedEmail = localStorage.getItem("wetroo_email");
+      if (savedEmail) setParticipantEmail(savedEmail);
+    }
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.authenticated && data?.user?.email) {
+          setParticipantEmail((prev) => prev || String(data.user.email));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Fetch meeting details
   useEffect(() => {
@@ -158,8 +175,10 @@ function JoinLobbyContent() {
     }
     setNameError(false);
 
+    const email = participantEmail.trim();
     if (typeof window !== "undefined") {
       localStorage.setItem("wetroo_name", name);
+      if (email) localStorage.setItem("wetroo_email", email);
     }
 
     // Stop preview stream before opening LiveKit room
@@ -174,6 +193,7 @@ function JoinLobbyContent() {
       role: isHost ? "host" : "guest",
       mic: micOn && !optMute ? "1" : "0",
       cam: withVideo && camOn && !optCam ? "1" : "0",
+      ...(email ? { email } : {}),
     });
 
     router.push(`/meeting/${mid}?${q.toString()}`);
@@ -313,6 +333,23 @@ function JoinLobbyContent() {
                 autoComplete="name"
               />
               {nameError && <div className="err">Please enter your name (min 2 characters).</div>}
+            </div>
+
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="pEmail">Your email (for recording &amp; transcript)</label>
+              <input
+                id="pEmail"
+                type="email"
+                className="input"
+                maxLength={120}
+                placeholder="you@example.com"
+                value={participantEmail}
+                onChange={(e) => setParticipantEmail(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleJoin(true);
+                }}
+                autoComplete="email"
+              />
             </div>
 
             {/* Device select boxes */}

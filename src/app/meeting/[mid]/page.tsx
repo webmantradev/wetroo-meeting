@@ -33,6 +33,7 @@ function MeetingRoomContent() {
   const formattedMid = formatMeetingId(mid);
 
   const initialName = searchParams.get("name") || "You";
+  const initialEmail = searchParams.get("email") || "";
   const role = searchParams.get("role") || "host";
   const isHost = role === "host" || role === "admin";
   const initialTitle = searchParams.get("title") || "Sales meeting";
@@ -53,6 +54,8 @@ function MeetingRoomContent() {
   const [originUrl, setOriginUrl] = useState("");
   const [stableUserId, setStableUserId] = useState("user_me");
   const [hasLeftMeeting, setHasLeftMeeting] = useState(false);
+  const [waitingRecapAfterUpload, setWaitingRecapAfterUpload] = useState(false);
+  const recapFiredRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -167,6 +170,10 @@ function MeetingRoomContent() {
 
   // Presence heartbeat every 15 seconds
   useEffect(() => {
+    const resolvedEmail =
+      initialEmail ||
+      (typeof window !== "undefined" ? localStorage.getItem("wetroo_email") || "" : "");
+
     const sendHeartbeat = () => {
       fetch("/api/participants", {
         method: "POST",
@@ -176,6 +183,7 @@ function MeetingRoomContent() {
           mid,
           user_id: roomRef.current?.localParticipant.identity || "user_me",
           name: initialName,
+          email: resolvedEmail || undefined,
           role: isHost ? "host" : "guest",
           is_muted: isMicOn ? 0 : 1,
           is_camera_off: isCameraOn ? 0 : 1,
@@ -187,7 +195,7 @@ function MeetingRoomContent() {
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 15000);
     return () => clearInterval(interval);
-  }, [mid, initialName, isHost, isMicOn, isCameraOn, isHandRaised, roomRef]);
+  }, [mid, initialName, initialEmail, isHost, isMicOn, isCameraOn, isHandRaised, roomRef]);
 
   // Reset unread count whenever user is actively viewing chat
   useEffect(() => {
@@ -330,9 +338,41 @@ function MeetingRoomContent() {
     }
   };
 
+  const fireRecapEmailsOnce = useCallback(() => {
+    if (recapFiredRef.current) return;
+    recapFiredRef.current = true;
+    fetch("/api/meetings/recap", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mid }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.sentCount > 0) {
+          showToast(
+            `Recap email sent to ${data.sentCount} participant${data.sentCount === 1 ? "" : "s"}`
+          );
+        }
+      })
+      .catch(() => {});
+  }, [mid, showToast]);
+
+  // If the host ended the meeting while recording was active, send recap emails
+  // as soon as the Google Drive upload completes (so the recording link is included).
+  useEffect(() => {
+    if (!waitingRecapAfterUpload) return;
+    if (recorder.isRecording || recorder.isUploading) return;
+    const t = setTimeout(() => {
+      setWaitingRecapAfterUpload(false);
+      fireRecapEmailsOnce();
+    }, 1800);
+    return () => clearTimeout(t);
+  }, [waitingRecapAfterUpload, recorder.isRecording, recorder.isUploading, fireRecapEmailsOnce]);
+
   const handleLeaveMeeting = async () => {
     if (confirm("Are you sure you want to leave this meeting?")) {
       const hadAiNotes = aiNoteTaker.isEnabled || aiNoteTaker.transcript.length > 0;
+      const wasRecording = recorder.isRecording || recorder.isUploading;
       aiNoteTaker.stopNoteTaker();
       if (recorder.isRecording) {
         recorder.stopRecording();
@@ -350,17 +390,28 @@ function MeetingRoomContent() {
           user_id: roomRef.current?.localParticipant.identity || "user_me",
         }),
       }).catch(() => {});
+
+      setHasLeftMeeting(true);
+
       if (isHost) {
-        fetch("/api/meetings", {
+        await fetch("/api/meetings", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action: "end", mid }),
         }).catch(() => {});
       }
+
       if (hadAiNotes) {
-        aiNoteTaker.generateSummary(notes, true).catch(() => {});
+        await aiNoteTaker.generateSummary(notes, true).catch(() => {});
       }
-      setHasLeftMeeting(true);
+
+      if (isHost) {
+        if (wasRecording) {
+          setWaitingRecapAfterUpload(true);
+        } else {
+          fireRecapEmailsOnce();
+        }
+      }
     }
   };
 
