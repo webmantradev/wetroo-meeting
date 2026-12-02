@@ -627,7 +627,16 @@ function MeetingRoomContent() {
             <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>
               {recorder.uploadError ? "Could not save to Google Drive" : "Save recording to Google Drive?"}
             </h3>
-            <p style={{ margin: "0 0 18px", fontSize: 13, color: "#64748B", lineHeight: 1.5 }}>
+            <p
+              style={{
+                margin: "0 0 18px",
+                fontSize: 13,
+                color: "#64748B",
+                lineHeight: 1.5,
+                overflowWrap: "anywhere",
+                wordBreak: "break-word",
+              }}
+            >
               {recorder.uploadError
                 ? recorder.uploadError
                 : recorder.gdrive.authenticated
