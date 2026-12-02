@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { loadGDriveTokens } from "@/lib/gdrive";
+import { crmBridgeGetToken, fetchDriveAccountEmail, loadGDriveTokens } from "@/lib/gdrive";
 
 export const dynamic = "force-dynamic";
 
@@ -21,17 +21,33 @@ export async function GET(req: NextRequest) {
     }
 
     const tokenRecord = await loadGDriveTokens(authUser.id);
-    const connected = Boolean(
+    let connected = Boolean(
       tokenRecord && (tokenRecord.access_token || tokenRecord.refresh_token)
     );
+    let email = tokenRecord?.google_email || null;
+    let name = tokenRecord?.google_name || null;
+    let source: "meet" | "crm" | null = connected ? "meet" : null;
+
+    // Fall back to the Drive connection made in Wetroo CRM (asset library)
+    if (!connected) {
+      const crm = await crmBridgeGetToken(authUser.id);
+      if (crm.connected && crm.access_token) {
+        connected = true;
+        source = "crm";
+        const profile = await fetchDriveAccountEmail(crm.access_token);
+        email = profile.email;
+        name = profile.name;
+      }
+    }
 
     return NextResponse.json(
       {
         success: true,
         authenticated: true,
         connected,
-        email: tokenRecord?.google_email || null,
-        name: tokenRecord?.google_name || null,
+        source,
+        email,
+        name,
       },
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );

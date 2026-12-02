@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
+import { crmBridgeDeleteToken } from "@/lib/gdrive";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,8 @@ export async function POST(req: NextRequest) {
     }
 
     await db.execute(`DELETE FROM meeting_gdrive_tokens WHERE account_user_id = ?`, [authUser.id]);
+    // Shared connection: also disconnect Drive in Wetroo CRM (asset library)
+    await crmBridgeDeleteToken(authUser.id);
 
     return NextResponse.json({ success: true, message: "Google Drive disconnected." });
   } catch (err: any) {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { normalizeMeetingId, getInitials } from "@/lib/utils";
 import type { AuthUser } from "@/lib/auth";
+import DriveMenuSection from "@/components/home/DriveMenuSection";
 
 interface HomeHeaderProps {
   user: AuthUser | null;
@@ -15,6 +16,7 @@ interface HomeHeaderProps {
   onOpenCreateLater: () => void;
   onStartInstant: () => void;
   onOpenInPersonNotes: () => void;
+  onShowToast: (msg: string) => void;
 }
 
 export default function HomeHeader({
@@ -26,6 +28,7 @@ export default function HomeHeader({
   onOpenCreateLater,
   onStartInstant,
   onOpenInPersonNotes,
+  onShowToast,
 }: HomeHeaderProps) {
   const router = useRouter();
   const [codeInput, setCodeInput] = useState("");
@@ -193,6 +196,7 @@ export default function HomeHeader({
                         {user.expiryDate ? ` · Valid till ${user.expiryDate}` : ""}
                       </div>
                     </div>
+                    <DriveMenuSection isAuthenticated={Boolean(user)} onShowToast={onShowToast} />
                     {!user.isPaid && (
                       <button
                         type="button"

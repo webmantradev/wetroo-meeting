@@ -12,7 +12,6 @@ import InPersonNotesModal from "@/components/home/InPersonNotesModal";
 import LoginModal from "@/components/home/LoginModal";
 import UpgradePlanModal from "@/components/home/UpgradePlanModal";
 import MeetingNotesModal from "@/components/home/MeetingNotesModal";
-import GoogleDriveBanner from "@/components/home/GoogleDriveBanner";
 import { MeetingRecord } from "@/types/meeting";
 import type { AuthUser } from "@/lib/auth";
 
@@ -214,6 +213,7 @@ function HomePageContent() {
         onOpenCreateLater={handleOpenCreateLater}
         onStartInstant={handleStartInstant}
         onOpenInPersonNotes={() => setShowInPersonNotes(true)}
+        onShowToast={showToast}
       />
 
       {/* 2. Page Layout: Sidebar + Main Content */}
@@ -244,12 +244,6 @@ function HomePageContent() {
               )}
             </div>
           )}
-
-          {/* Google Drive Connection Status (for Recordings) */}
-          <GoogleDriveBanner
-            isAuthenticated={Boolean(user)}
-            onShowToast={showToast}
-          />
 
           {/* Safety Information Banner */}
           <SafetyBanner />

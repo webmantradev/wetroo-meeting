@@ -599,6 +599,59 @@ function MeetingRoomContent() {
         </SidePanel>
       </div>
 
+      {/* Recording stopped but Google Drive not connected */}
+      {recorder.hasPendingRecording && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 10000,
+          }}
+        >
+          <div
+            style={{
+              background: "#fff",
+              borderRadius: 14,
+              padding: "24px 26px",
+              width: "min(420px, 92vw)",
+              boxShadow: "0 12px 32px rgba(9,1,39,0.18)",
+              color: "#0F172A",
+              fontFamily: "inherit",
+            }}
+          >
+            <h3 style={{ margin: "0 0 8px", fontSize: 17 }}>Save recording to Google Drive?</h3>
+            <p style={{ margin: "0 0 18px", fontSize: 13, color: "#64748B", lineHeight: 1.5 }}>
+              {recorder.gdrive.authenticated
+                ? "Google Drive is not connected. Connect it to save this recording in a date-wise folder (Wetroo Meet Recordings/YYYY-MM-DD), or download it to this device."
+                : "Sign in with your Wetroo account on the home page to save recordings to Google Drive. You can download this recording now."}
+            </p>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="gm-safety-btn"
+                onClick={recorder.downloadPendingRecording}
+              >
+                Download instead
+              </button>
+              {recorder.gdrive.authenticated && (
+                <button
+                  type="button"
+                  className="gm-safety-btn"
+                  style={{ background: "#6C2BD9", color: "#fff", borderColor: "#6C2BD9" }}
+                  onClick={recorder.connectGoogleDrive}
+                >
+                  Connect Google Drive
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Toast Notification */}
       {toastMessage && (
         <div

@@ -38,6 +38,10 @@ export function useMeetingRecorder({
   const [isUploading, setIsUploading] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordings, setRecordings] = useState<SavedRecording[]>([]);
+  const [pendingRecording, setPendingRecording] = useState<{
+    blob: Blob;
+    duration: number;
+  } | null>(null);
   const [gdrive, setGdrive] = useState<GDriveStatus>({
     loading: true,
     authenticated: false,
@@ -150,25 +154,24 @@ export function useMeetingRecorder({
     [meetingId, meetingTitle]
   );
 
-  const finalizeAndUpload = useCallback(
+  const uploadToDrive = useCallback(
     async (blob: Blob, duration: number) => {
-      if (blob.size === 0) return;
-
-      if (!gdriveConnectedRef.current) {
-        triggerLocalDownload(blob);
-        onToast?.("Google Drive not connected — recording downloaded locally");
-        return;
-      }
-
       setIsUploading(true);
       onToast?.("Uploading recording to Google Drive…");
 
       try {
+        const now = new Date();
+        const pad = (n: number) => String(n).padStart(2, "0");
+        const localDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+        const localTime = `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+
         const form = new FormData();
         form.append("file", blob, `recording_${meetingId}.webm`);
         form.append("mid", meetingId);
         form.append("title", meetingTitle);
         form.append("duration_seconds", String(duration));
+        form.append("date", localDate);
+        form.append("time", localTime);
 
         const res = await fetch("/api/recordings", {
           method: "POST",
@@ -177,7 +180,7 @@ export function useMeetingRecorder({
         const data = await res.json();
         if (res.ok && data.success && data.recording) {
           setRecordings((prev) => [data.recording, ...prev]);
-          onToast?.("Recording saved to Google Drive (Wetroo Meet Recordings)");
+          onToast?.(`Recording saved to Google Drive (Wetroo Meet Recordings/${localDate})`);
         } else {
           triggerLocalDownload(blob);
           onToast?.(
@@ -193,6 +196,39 @@ export function useMeetingRecorder({
     },
     [meetingId, meetingTitle, onToast, triggerLocalDownload]
   );
+
+  const finalizeAndUpload = useCallback(
+    async (blob: Blob, duration: number) => {
+      if (blob.size === 0) return;
+
+      if (!gdriveConnectedRef.current) {
+        // Keep the recording in memory and ask the user: connect Drive or download
+        setPendingRecording({ blob, duration });
+        return;
+      }
+
+      await uploadToDrive(blob, duration);
+    },
+    [uploadToDrive]
+  );
+
+  /** User chose "Download instead" for a pending (not-yet-uploaded) recording */
+  const downloadPendingRecording = useCallback(() => {
+    setPendingRecording((pending) => {
+      if (pending) triggerLocalDownload(pending.blob);
+      return null;
+    });
+  }, [triggerLocalDownload]);
+
+  const discardPendingRecording = useCallback(() => setPendingRecording(null), []);
+
+  // Auto-upload the pending recording as soon as Drive becomes connected
+  useEffect(() => {
+    if (!gdrive.connected || !pendingRecording || isUploading) return;
+    const { blob, duration } = pendingRecording;
+    setPendingRecording(null);
+    uploadToDrive(blob, duration);
+  }, [gdrive.connected, pendingRecording, isUploading, uploadToDrive]);
 
   const startRecording = useCallback(async () => {
     if (isRecording || isUploading) return;
@@ -371,6 +407,9 @@ export function useMeetingRecorder({
     recordSeconds,
     recordings,
     gdrive,
+    hasPendingRecording: Boolean(pendingRecording),
+    downloadPendingRecording,
+    discardPendingRecording,
     startRecording,
     togglePauseRecording,
     stopRecording,

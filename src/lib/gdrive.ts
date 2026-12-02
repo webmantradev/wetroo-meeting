@@ -188,6 +188,76 @@ export async function saveGDriveTokens(params: {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* CRM bridge: reuse Drive connection made in app.wetroo.com           */
+/* (asset-library.php → gdrive-token-store.php) via meet-gdrive-bridge */
+/* ------------------------------------------------------------------ */
+
+function getCrmBridgeConfig() {
+  const url = (
+    process.env.CRM_GDRIVE_BRIDGE_URL || "https://app.wetroo.com/meet-gdrive-bridge.php"
+  ).trim();
+  const secret = (process.env.MEET_BRIDGE_SECRET || "").trim();
+  return { url, secret };
+}
+
+async function callCrmBridge(action: "get" | "delete", userId: number): Promise<any> {
+  const { url, secret } = getCrmBridgeConfig();
+  if (!secret) return { success: false, connected: false };
+  const ts = Math.floor(Date.now() / 1000);
+  const sig = crypto.createHmac("sha256", secret).update(`${action}|${userId}|${ts}`).digest("hex");
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ action, user_id: String(userId), ts: String(ts), sig }),
+      cache: "no-store",
+    });
+    return await res.json();
+  } catch (err) {
+    console.error("CRM GDrive bridge error:", err);
+    return { success: false, connected: false };
+  }
+}
+
+export async function crmBridgeGetToken(userId: number): Promise<{
+  connected: boolean;
+  access_token?: string;
+  expiry_ms?: number;
+  error?: string;
+}> {
+  const data = await callCrmBridge("get", userId);
+  return {
+    connected: Boolean(data?.connected && data?.access_token),
+    access_token: data?.access_token,
+    expiry_ms: data?.expiry_ms ? Number(data.expiry_ms) : undefined,
+    error: data?.error,
+  };
+}
+
+export async function crmBridgeDeleteToken(userId: number): Promise<void> {
+  await callCrmBridge("delete", userId);
+}
+
+/** Look up the Google account email for a Drive access token. */
+export async function fetchDriveAccountEmail(
+  accessToken: string
+): Promise<{ email: string | null; name: string | null }> {
+  try {
+    const res = await fetch("https://www.googleapis.com/drive/v3/about?fields=user", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) return { email: null, name: null };
+    const data = await res.json();
+    return {
+      email: data?.user?.emailAddress || null,
+      name: data?.user?.displayName || null,
+    };
+  } catch {
+    return { email: null, name: null };
+  }
+}
+
 export async function loadGDriveTokens(accountUserId: number): Promise<GDriveTokenRecord | null> {
   await ensureDatabaseSchema();
   const [rows]: any = await db.execute(
@@ -216,7 +286,23 @@ export async function getValidGDriveAccessToken(
 ): Promise<{ accessToken: string; tokenRecord: GDriveTokenRecord }> {
   const record = await loadGDriveTokens(accountUserId);
   if (!record || (!record.access_token && !record.refresh_token)) {
-    throw new Error("Google Drive is not connected for this account.");
+    // Fall back to the Drive connection made in the CRM (asset-library.php)
+    const crm = await crmBridgeGetToken(accountUserId);
+    if (crm.connected && crm.access_token) {
+      return {
+        accessToken: crm.access_token,
+        tokenRecord: {
+          account_user_id: accountUserId,
+          google_email: null,
+          google_name: null,
+          access_token: crm.access_token,
+          refresh_token: null,
+          expiry_ms: crm.expiry_ms || null,
+          folder_id: null,
+        },
+      };
+    }
+    throw new Error(crm.error || "Google Drive is not connected for this account.");
   }
 
   const isExpiringSoon = !record.expiry_ms || record.expiry_ms < Date.now() + 60_000;
@@ -321,18 +407,79 @@ export async function ensureWetrooRecordingsFolder(
   return folderId;
 }
 
+/** Find (or create) a child folder by name under a parent folder. */
+export async function ensureChildFolder(
+  accessToken: string,
+  parentId: string,
+  name: string
+): Promise<string> {
+  const safeName = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const q = encodeURIComponent(
+    `name = '${safeName}' and '${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`
+  );
+  const listRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (listRes.ok) {
+    const listData = await listRes.json();
+    const existingId = listData?.files?.[0]?.id;
+    if (existingId) return String(existingId);
+  }
+
+  const createRes = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      name,
+      mimeType: "application/vnd.google-apps.folder",
+      parents: [parentId],
+    }),
+  });
+  const createData = await createRes.json();
+  if (!createRes.ok || !createData.id) {
+    throw new Error(createData?.error?.message || `Could not create folder "${name}"`);
+  }
+  return String(createData.id);
+}
+
+/** Returns a YYYY-MM-DD string (validated) or today's date in Asia/Kolkata. */
+export function normalizeRecordingDate(input?: string | null): string {
+  if (input && /^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export async function uploadRecordingToGoogleDrive(params: {
   accountUserId: number;
   fileName: string;
   mimeType: string;
   buffer: Buffer;
   requestOrigin?: string;
-}): Promise<{ id: string; name: string; webViewLink: string; googleEmail: string | null }> {
+  /** YYYY-MM-DD — recordings are stored in "Wetroo Meet Recordings/<date>/" */
+  dateFolder?: string;
+}): Promise<{
+  id: string;
+  name: string;
+  webViewLink: string;
+  googleEmail: string | null;
+  folderPath: string;
+}> {
   const { accessToken, tokenRecord } = await getValidGDriveAccessToken(
     params.accountUserId,
     params.requestOrigin
   );
-  const folderId = await ensureWetrooRecordingsFolder(accessToken, tokenRecord);
+  const rootFolderId = await ensureWetrooRecordingsFolder(accessToken, tokenRecord);
+  const dateFolder = normalizeRecordingDate(params.dateFolder);
+  const folderId = await ensureChildFolder(accessToken, rootFolderId, dateFolder);
+  const folderPath = `Wetroo Meet Recordings/${dateFolder}`;
 
   const boundary = `wetroo_meet_${crypto.randomBytes(12).toString("hex")}`;
   const metadata = JSON.stringify({
@@ -372,5 +519,6 @@ export async function uploadRecordingToGoogleDrive(params: {
     webViewLink:
       uploadData.webViewLink || `https://drive.google.com/file/d/${uploadData.id}/view`,
     googleEmail: tokenRecord.google_email,
+    folderPath,
   };
 }

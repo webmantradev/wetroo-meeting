@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
-import { uploadRecordingToGoogleDrive } from "@/lib/gdrive";
+import { normalizeRecordingDate, uploadRecordingToGoogleDrive } from "@/lib/gdrive";
 import { normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -65,8 +65,12 @@ export async function POST(req: NextRequest) {
     const mimeType = file.type || "video/webm";
     const ext = mimeType.includes("mp4") ? "mp4" : "webm";
     const safeTitle = title.replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 48) || "Wetroo_Meeting";
-    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
-    const fileName = `${safeTitle}_${mid}_${stamp}.${ext}`;
+    const dateFolder = normalizeRecordingDate(String(formData.get("date") || ""));
+    const rawTime = String(formData.get("time") || "");
+    const timePart = /^\d{2}-\d{2}(-\d{2})?$/.test(rawTime)
+      ? rawTime
+      : new Date().toISOString().slice(11, 19).replace(/:/g, "-");
+    const fileName = `${safeTitle}_${mid}_${timePart}.${ext}`;
 
     const uploaded = await uploadRecordingToGoogleDrive({
       accountUserId: authUser.id,
@@ -74,6 +78,7 @@ export async function POST(req: NextRequest) {
       mimeType,
       buffer,
       requestOrigin: req.nextUrl.origin,
+      dateFolder,
     });
 
     const [insertRes]: any = await db.execute(
