@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import type { RecordingMode } from "@/hooks/useMeetingRecorder";
 
 interface ControlDockProps {
   isMicOn: boolean;
@@ -22,7 +23,7 @@ interface ControlDockProps {
   isRecordingPaused?: boolean;
   isRecordingUploading?: boolean;
   recordSeconds?: number;
-  onStartRecording?: () => void;
+  onStartRecording?: (mode?: RecordingMode) => void;
   onTogglePauseRecording?: () => void;
   onStopRecording?: () => void;
   isHandRaised?: boolean;
@@ -70,12 +71,14 @@ export function ControlDock({
   onToggleAiNotes,
 }: ControlDockProps) {
   const [showReactPop, setShowReactPop] = useState(false);
+  const [showRecPop, setShowRecPop] = useState(false);
   const dockRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
         setShowReactPop(false);
+        setShowRecPop(false);
       }
     };
     document.addEventListener("click", handleClickOutside);
@@ -221,32 +224,125 @@ export function ControlDock({
           )}
         </button>
 
-        {/* Record Meeting Toggle */}
+        {/* Record Meeting Toggle + Mode Picker */}
         {onStartRecording && (
-          <button
-            type="button"
-            className={`d-btn ${isRecording ? "active" : ""}`}
-            id="btnRec"
-            disabled={isRecordingUploading}
-            data-tip={
-              isRecordingUploading
-                ? "Saving recording to Google Drive…"
-                : isRecording
-                  ? "Stop recording & save to Google Drive"
-                  : "Record meeting to Google Drive"
-            }
-            onClick={() => (isRecording ? onStopRecording?.() : onStartRecording())}
-            style={
-              isRecording
-                ? { background: "#EF4444", color: "#FFFFFF", boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.35)" }
-                : undefined
-            }
-          >
-            <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="9" />
-              <circle cx="12" cy="12" r="4" fill={isRecording ? "#FFFFFF" : "#EF4444"} stroke="none" />
-            </svg>
-          </button>
+          <div className="d-wrap" style={{ position: "relative" }}>
+            <button
+              type="button"
+              className={`d-btn ${isRecording || showRecPop ? "active" : ""}`}
+              id="btnRec"
+              disabled={isRecordingUploading}
+              data-tip={
+                isRecordingUploading
+                  ? "Saving recording to Google Drive…"
+                  : isRecording
+                    ? "Stop recording & save to Google Drive"
+                    : "Record meeting"
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isRecording) {
+                  setShowRecPop(false);
+                  onStopRecording?.();
+                } else {
+                  setShowReactPop(false);
+                  setShowRecPop((prev) => !prev);
+                }
+              }}
+              style={
+                isRecording
+                  ? { background: "#EF4444", color: "#FFFFFF", boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.35)" }
+                  : undefined
+              }
+            >
+              <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="4" fill={isRecording ? "#FFFFFF" : "#EF4444"} stroke="none" />
+              </svg>
+            </button>
+
+            {showRecPop && !isRecording && (
+              <div
+                className="pop"
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  position: "absolute",
+                  bottom: "calc(100% + 12px)",
+                  left: "50%",
+                  transform: "translateX(-50%)",
+                  width: 245,
+                  background: "#FFFFFF",
+                  border: "1px solid #E2E8F0",
+                  borderRadius: 12,
+                  padding: 8,
+                  boxShadow: "0 12px 32px rgba(15, 23, 42, 0.18)",
+                  zIndex: 60,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                  color: "#0F172A",
+                }}
+              >
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#64748B", padding: "4px 8px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  Choose recording mode
+                </div>
+                {(
+                  [
+                    {
+                      mode: "audio" as RecordingMode,
+                      title: "Voice Call (Audio only)",
+                      desc: "All participants' voices · No screen share",
+                      icon: "#i-mic",
+                    },
+                    {
+                      mode: "video" as RecordingMode,
+                      title: "Video Call (Video + Audio)",
+                      desc: "Meeting cameras & voices · No screen share",
+                      icon: "#i-video",
+                    },
+                    {
+                      mode: "screen" as RecordingMode,
+                      title: "Screen Recording",
+                      desc: "Capture tab, window, or full screen",
+                      icon: "#i-monitor",
+                    },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.mode}
+                    type="button"
+                    onClick={() => {
+                      setShowRecPop(false);
+                      onStartRecording(item.mode);
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: 10,
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "8px 10px",
+                      borderRadius: 8,
+                      border: "none",
+                      background: "transparent",
+                      cursor: "pointer",
+                      color: "#0F172A",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#F1F5F9")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
+                  >
+                    <svg className="ic" style={{ width: 18, height: 18, marginTop: 2, flexShrink: 0, color: "#6C2BD9" }}>
+                      <use href={item.icon}></use>
+                    </svg>
+                    <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.2 }}>{item.title}</span>
+                      <span style={{ fontSize: 11, color: "#64748B", lineHeight: 1.3 }}>{item.desc}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {/* AI Note Taker Toggle */}

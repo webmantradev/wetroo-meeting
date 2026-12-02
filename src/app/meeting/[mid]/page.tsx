@@ -96,13 +96,6 @@ function MeetingRoomContent() {
     onToast: showToast,
   });
 
-  // Real Meeting Recorder + Google Drive integration (manual start, never auto-starts)
-  const recorder = useMeetingRecorder({
-    meetingId: mid,
-    meetingTitle: initialTitle,
-    onToast: showToast,
-  });
-
   const handleSaveManualNotes = useCallback(
     (html: string) => {
       setNotes(html);
@@ -156,6 +149,14 @@ function MeetingRoomContent() {
     onKickSelf: handleKickSelf,
     onShowToast: showToast,
     onIncomingChatMessage: handleIncomingChatMessage,
+  });
+
+  // Real Meeting Recorder + Google Drive integration (manual start, never auto-starts)
+  const recorder = useMeetingRecorder({
+    meetingId: mid,
+    meetingTitle: initialTitle,
+    roomRef,
+    onToast: showToast,
   });
 
   useEffect(() => {

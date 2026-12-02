@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { Room, RoomEvent, Track } from "livekit-client";
+
+export type RecordingMode = "audio" | "video" | "screen";
 
 export interface SavedRecording {
   id: number;
@@ -25,15 +28,18 @@ export interface GDriveStatus {
 interface UseMeetingRecorderOptions {
   meetingId: string;
   meetingTitle: string;
+  roomRef?: React.RefObject<Room | null>;
   onToast?: (msg: string) => void;
 }
 
 export function useMeetingRecorder({
   meetingId,
   meetingTitle,
+  roomRef,
   onToast,
 }: UseMeetingRecorderOptions) {
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingMode, setRecordingMode] = useState<RecordingMode>("video");
   const [isPaused, setIsPaused] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -54,6 +60,8 @@ export function useMeetingRecorder({
   const chunksRef = useRef<Blob[]>([]);
   const streamsRef = useRef<MediaStream[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const canvasTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const roomCleanupRef = useRef<(() => void) | null>(null);
   const recordSecondsRef = useRef(0);
   recordSecondsRef.current = recordSeconds;
   const gdriveConnectedRef = useRef(false);
@@ -124,6 +132,16 @@ export function useMeetingRecorder({
   }, [isRecording, isPaused]);
 
   const cleanupStreams = useCallback(() => {
+    if (canvasTimerRef.current) {
+      clearInterval(canvasTimerRef.current);
+      canvasTimerRef.current = null;
+    }
+    if (roomCleanupRef.current) {
+      try {
+        roomCleanupRef.current();
+      } catch {}
+      roomCleanupRef.current = null;
+    }
     for (const s of streamsRef.current) {
       s.getTracks().forEach((t) => {
         try {
@@ -230,106 +248,257 @@ export function useMeetingRecorder({
     uploadToDrive(blob, duration);
   }, [gdrive.connected, pendingRecording, isUploading, uploadToDrive]);
 
-  const startRecording = useCallback(async () => {
-    if (isRecording || isUploading) return;
-
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
-      onToast?.("Screen recording is not supported in this browser");
-      return;
-    }
-
-    try {
-      const displayStream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 24 },
-        audio: true,
-      });
-      streamsRef.current.push(displayStream);
-
-      let micStream: MediaStream | null = null;
-      try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        streamsRef.current.push(micStream);
-      } catch {
-        // Proceed with display audio only if mic unavailable
+  const buildMixedMeetingAudio = useCallback(
+    async (extraAudioTracks: MediaStreamTrack[] = []): Promise<MediaStreamTrack[]> => {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      if (ctx.state === "suspended") {
+        await ctx.resume().catch(() => {});
       }
+      const dest = ctx.createMediaStreamDestination();
 
-      const combinedTracks: MediaStreamTrack[] = [...displayStream.getVideoTracks()];
-      const displayAudioTracks = displayStream.getAudioTracks();
-      const micAudioTracks = micStream ? micStream.getAudioTracks() : [];
+      // Silent keepalive source so MediaRecorder never stalls when everyone is muted
+      const osc = ctx.createOscillator();
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+      osc.connect(silentGain).connect(dest);
+      osc.start();
 
-      if (displayAudioTracks.length > 0 && micAudioTracks.length > 0) {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        const ctx = new AudioCtx();
-        audioCtxRef.current = ctx;
-        const dest = ctx.createMediaStreamDestination();
-        ctx.createMediaStreamSource(new MediaStream(displayAudioTracks)).connect(dest);
-        ctx.createMediaStreamSource(new MediaStream(micAudioTracks)).connect(dest);
-        combinedTracks.push(...dest.stream.getAudioTracks());
-      } else if (displayAudioTracks.length > 0) {
-        combinedTracks.push(...displayAudioTracks);
-      } else if (micAudioTracks.length > 0) {
-        combinedTracks.push(...micAudioTracks);
-      }
-
-      const mixedStream = new MediaStream(combinedTracks);
-      const preferredTypes = [
-        "video/webm;codecs=vp9,opus",
-        "video/webm;codecs=vp8,opus",
-        "video/webm",
-      ];
-      const mimeType =
-        preferredTypes.find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) ||
-        "";
-
-      chunksRef.current = [];
-      const recorder = mimeType
-        ? new MediaRecorder(mixedStream, { mimeType })
-        : new MediaRecorder(mixedStream);
-
-      recorder.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) {
-          chunksRef.current.push(ev.data);
-        }
+      const connectedTrackIds = new Set<string>();
+      const connectTrack = (track?: MediaStreamTrack | null) => {
+        if (!track || track.readyState === "ended" || connectedTrackIds.has(track.id)) return;
+        connectedTrackIds.add(track.id);
+        try {
+          ctx.createMediaStreamSource(new MediaStream([track])).connect(dest);
+        } catch {}
       };
 
-      recorder.onstop = () => {
-        const finalDuration = recordSecondsRef.current;
-        const blob = new Blob(chunksRef.current, { type: mimeType || "video/webm" });
-        chunksRef.current = [];
-        cleanupStreams();
-        setIsRecording(false);
-        setIsPaused(false);
-        setRecordSeconds(0);
-        finalizeAndUpload(blob, finalDuration);
-      };
+      for (const t of extraAudioTracks) connectTrack(t);
 
-      // If user clicks browser "Stop sharing" button, stop recording cleanly
-      const videoTrack = displayStream.getVideoTracks()[0];
-      if (videoTrack) {
-        videoTrack.onended = () => {
-          if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
-            mediaRecorderRef.current.stop();
+      const room = roomRef?.current || null;
+      let hasLocalMic = false;
+
+      if (room) {
+        room.localParticipant.audioTrackPublications.forEach((pub) => {
+          const mt = pub.track?.mediaStreamTrack;
+          if (mt && mt.readyState === "live") {
+            connectTrack(mt);
+            hasLocalMic = true;
           }
+        });
+
+        room.remoteParticipants.forEach((p) => {
+          p.audioTrackPublications.forEach((pub) => {
+            if (pub.track?.mediaStreamTrack) {
+              connectTrack(pub.track.mediaStreamTrack);
+            }
+          });
+        });
+
+        // Also capture participants who join or unmute while recording
+        const onTrackSubscribed = (track: Track) => {
+          if (track.kind === Track.Kind.Audio && track.mediaStreamTrack) {
+            connectTrack(track.mediaStreamTrack);
+          }
+        };
+        const onLocalTrackPublished = (pub: any) => {
+          if (pub?.track?.kind === Track.Kind.Audio && pub.track.mediaStreamTrack) {
+            connectTrack(pub.track.mediaStreamTrack);
+          }
+        };
+        room.on(RoomEvent.TrackSubscribed, onTrackSubscribed);
+        room.on(RoomEvent.LocalTrackPublished, onLocalTrackPublished);
+        roomCleanupRef.current = () => {
+          room.off(RoomEvent.TrackSubscribed, onTrackSubscribed);
+          room.off(RoomEvent.LocalTrackPublished, onLocalTrackPublished);
         };
       }
 
-      mediaRecorderRef.current = recorder;
-      recorder.start(1000);
-      setRecordSeconds(0);
-      setIsPaused(false);
-      setIsRecording(true);
-      onToast?.(
-        gdriveConnectedRef.current
-          ? "Recording started — will save to Google Drive when stopped"
-          : "Recording started (connect Google Drive to auto-save to Drive)"
-      );
-    } catch (err: any) {
-      cleanupStreams();
-      if (err?.name !== "NotAllowedError") {
-        onToast?.("Could not start recording");
+      if (!hasLocalMic && navigator.mediaDevices?.getUserMedia) {
+        try {
+          const micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+          streamsRef.current.push(micStream);
+          micStream.getAudioTracks().forEach((t) => connectTrack(t));
+        } catch {
+          // Proceed with remote/display audio only if mic permission is denied
+        }
       }
-    }
-  }, [isRecording, isUploading, cleanupStreams, finalizeAndUpload, onToast]);
+
+      return dest.stream.getAudioTracks();
+    },
+    [roomRef]
+  );
+
+  const startRecording = useCallback(
+    async (mode: RecordingMode = "video") => {
+      if (isRecording || isUploading) return;
+      if (typeof window === "undefined" || typeof MediaRecorder === "undefined") {
+        onToast?.("Recording is not supported in this browser");
+        return;
+      }
+
+      try {
+        const combinedTracks: MediaStreamTrack[] = [];
+        let displayVideoTrack: MediaStreamTrack | null = null;
+
+        if (mode === "screen") {
+          if (!navigator.mediaDevices?.getDisplayMedia) {
+            onToast?.("Screen recording is not supported in this browser");
+            return;
+          }
+          const displayStream = await navigator.mediaDevices.getDisplayMedia({
+            video: { frameRate: 24 },
+            audio: true,
+          });
+          streamsRef.current.push(displayStream);
+          displayVideoTrack = displayStream.getVideoTracks()[0] || null;
+          combinedTracks.push(...displayStream.getVideoTracks());
+          const audioTracks = await buildMixedMeetingAudio(displayStream.getAudioTracks());
+          combinedTracks.push(...audioTracks);
+        } else if (mode === "video") {
+          // Record the meeting video tiles (all active cameras / stage) WITHOUT screen sharing
+          const canvas = document.createElement("canvas");
+          canvas.width = 1280;
+          canvas.height = 720;
+          const ctx2d = canvas.getContext("2d");
+
+          const drawFrame = () => {
+            if (!ctx2d) return;
+            ctx2d.fillStyle = "#0F172A";
+            ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+
+            const videos = Array.from(
+              document.querySelectorAll<HTMLVideoElement>(".room video, .stage video, video")
+            ).filter((v) => v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0);
+            // Deduplicate identical srcObject streams
+            const uniqueVideos: HTMLVideoElement[] = [];
+            const seen = new Set<any>();
+            for (const v of videos) {
+              const key = v.srcObject || v;
+              if (!seen.has(key)) {
+                seen.add(key);
+                uniqueVideos.push(v);
+              }
+            }
+
+            if (uniqueVideos.length === 0) {
+              ctx2d.fillStyle = "#E2E8F0";
+              ctx2d.font = "600 32px Inter, system-ui, sans-serif";
+              ctx2d.textAlign = "center";
+              ctx2d.fillText(meetingTitle || "Wetroo Meet", canvas.width / 2, canvas.height / 2 - 12);
+              ctx2d.fillStyle = "#94A3B8";
+              ctx2d.font = "400 18px Inter, system-ui, sans-serif";
+              ctx2d.fillText("Voice & Meeting Recording Active", canvas.width / 2, canvas.height / 2 + 24);
+              return;
+            }
+
+            const count = uniqueVideos.length;
+            const cols = count === 1 ? 1 : count <= 4 ? 2 : 3;
+            const rows = Math.ceil(count / cols);
+            const pad = 12;
+            const cellW = (canvas.width - pad * (cols + 1)) / cols;
+            const cellH = (canvas.height - pad * (rows + 1)) / rows;
+
+            uniqueVideos.forEach((vid, i) => {
+              const c = i % cols;
+              const r = Math.floor(i / cols);
+              const x = pad + c * (cellW + pad);
+              const y = pad + r * (cellH + pad);
+
+              // Preserve aspect ratio (contain inside cell)
+              const vw = vid.videoWidth;
+              const vh = vid.videoHeight;
+              const scale = Math.min(cellW / vw, cellH / vh);
+              const dw = vw * scale;
+              const dh = vh * scale;
+              const dx = x + (cellW - dw) / 2;
+              const dy = y + (cellH - dh) / 2;
+
+              ctx2d.fillStyle = "#1E293B";
+              ctx2d.fillRect(x, y, cellW, cellH);
+              try {
+                ctx2d.drawImage(vid, dx, dy, dw, dh);
+              } catch {}
+            });
+          };
+
+          drawFrame();
+          canvasTimerRef.current = setInterval(drawFrame, 42); // ~24 fps, stays active in background tabs
+          const canvasStream = canvas.captureStream(24);
+          streamsRef.current.push(canvasStream);
+          combinedTracks.push(...canvasStream.getVideoTracks());
+
+          const audioTracks = await buildMixedMeetingAudio();
+          combinedTracks.push(...audioTracks);
+        } else {
+          // mode === "audio" — Voice-only call recording (all participants' audio, no screen share)
+          const audioTracks = await buildMixedMeetingAudio();
+          combinedTracks.push(...audioTracks);
+        }
+
+        const mixedStream = new MediaStream(combinedTracks);
+        const preferredTypes =
+          mode === "audio"
+            ? ["audio/webm;codecs=opus", "audio/webm"]
+            : ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+        const mimeType =
+          preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || "";
+
+        chunksRef.current = [];
+        const recorder = mimeType
+          ? new MediaRecorder(mixedStream, { mimeType })
+          : new MediaRecorder(mixedStream);
+
+        recorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) {
+            chunksRef.current.push(ev.data);
+          }
+        };
+
+        const fallbackType = mode === "audio" ? "audio/webm" : "video/webm";
+        recorder.onstop = () => {
+          const finalDuration = recordSecondsRef.current;
+          const blob = new Blob(chunksRef.current, { type: mimeType || fallbackType });
+          chunksRef.current = [];
+          cleanupStreams();
+          setIsRecording(false);
+          setIsPaused(false);
+          setRecordSeconds(0);
+          finalizeAndUpload(blob, finalDuration);
+        };
+
+        // If user clicks browser "Stop sharing" button in screen mode, stop recording cleanly
+        if (displayVideoTrack) {
+          displayVideoTrack.onended = () => {
+            if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+              mediaRecorderRef.current.stop();
+            }
+          };
+        }
+
+        mediaRecorderRef.current = recorder;
+        recorder.start(1000);
+        setRecordingMode(mode);
+        setRecordSeconds(0);
+        setIsPaused(false);
+        setIsRecording(true);
+        const modeLabel =
+          mode === "audio" ? "Voice recording" : mode === "video" ? "Video call recording" : "Screen recording";
+        onToast?.(
+          gdriveConnectedRef.current
+            ? `${modeLabel} started — will save to Google Drive when stopped`
+            : `${modeLabel} started (connect Google Drive to auto-save)`
+        );
+      } catch (err: any) {
+        cleanupStreams();
+        if (err?.name !== "NotAllowedError") {
+          onToast?.("Could not start recording");
+        }
+      }
+    },
+    [isRecording, isUploading, meetingTitle, buildMixedMeetingAudio, cleanupStreams, finalizeAndUpload, onToast]
+  );
 
   const togglePauseRecording = useCallback(() => {
     const rec = mediaRecorderRef.current;
@@ -402,6 +571,7 @@ export function useMeetingRecorder({
 
   return {
     isRecording,
+    recordingMode,
     isPaused,
     isUploading,
     recordSeconds,
