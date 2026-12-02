@@ -1,4 +1,6 @@
-import nodemailer from "nodemailer";
+import crypto from "crypto";
+import net from "net";
+import tls from "tls";
 import { db, ensureDatabaseSchema } from "@/lib/db";
 import { normalizeMeetingId } from "@/lib/utils";
 
@@ -23,20 +25,177 @@ export function getSmtpConfig() {
   return { host, port, secure, user, pass, fromName, fromEmail };
 }
 
-function createTransporter() {
+interface SmtpAttachment {
+  filename: string;
+  content: string;
+  contentType: string;
+}
+
+/**
+ * Zero-dependency SMTP client using Node built-in `tls` / `net`.
+ * Supports SMTPS (port 465) and STARTTLS (port 587) with AUTH LOGIN.
+ */
+async function sendSmtpMail(params: {
+  to: string;
+  subject: string;
+  html: string;
+  attachments?: SmtpAttachment[];
+}): Promise<void> {
   const cfg = getSmtpConfig();
-  return nodemailer.createTransport({
-    host: cfg.host,
-    port: cfg.port,
-    secure: cfg.secure,
-    auth: {
-      user: cfg.user,
-      pass: cfg.pass,
-    },
-    tls: {
-      rejectUnauthorized: false,
-    },
-  });
+
+  const openSocket = (): Promise<net.Socket | tls.TLSSocket> =>
+    new Promise((resolve, reject) => {
+      const sock = cfg.secure
+        ? tls.connect({
+            host: cfg.host,
+            port: cfg.port,
+            servername: cfg.host,
+            rejectUnauthorized: false,
+          })
+        : net.connect({ host: cfg.host, port: cfg.port });
+      sock.setTimeout(25000, () => {
+        sock.destroy(new Error("SMTP connection timed out"));
+      });
+      sock.once("error", reject);
+      sock.once(cfg.secure ? "secureConnect" : "connect", () => {
+        sock.removeListener("error", reject);
+        resolve(sock);
+      });
+    });
+
+  let socket = await openSocket();
+
+  const readResponse = (s: net.Socket | tls.TLSSocket): Promise<{ code: number; text: string }> =>
+    new Promise((resolve, reject) => {
+      let buf = "";
+      const onData = (chunk: Buffer) => {
+        buf += chunk.toString("utf8");
+        const lines = buf.split(/\r?\n/).filter(Boolean);
+        const last = lines[lines.length - 1] || "";
+        // Final SMTP response line has a space after the 3-digit code (e.g. "250 OK")
+        if (/^\d{3} /.test(last)) {
+          cleanup();
+          resolve({ code: Number(last.slice(0, 3)), text: buf.trim() });
+        }
+      };
+      const onErr = (err: Error) => {
+        cleanup();
+        reject(err);
+      };
+      const onClose = () => {
+        cleanup();
+        reject(new Error("SMTP connection closed unexpectedly"));
+      };
+      const cleanup = () => {
+        s.removeListener("data", onData);
+        s.removeListener("error", onErr);
+        s.removeListener("close", onClose);
+      };
+      s.on("data", onData);
+      s.once("error", onErr);
+      s.once("close", onClose);
+    });
+
+  const cmd = async (line: string, expectedCodes: number[]) => {
+    socket.write(`${line}\r\n`);
+    const res = await readResponse(socket);
+    if (!expectedCodes.includes(res.code)) {
+      throw new Error(`SMTP error (${res.code}): ${res.text}`);
+    }
+    return res;
+  };
+
+  try {
+    const greeting = await readResponse(socket);
+    if (greeting.code !== 220) {
+      throw new Error(`SMTP greeting error (${greeting.code}): ${greeting.text}`);
+    }
+
+    await cmd(`EHLO meet.wetroo.com`, [250]);
+
+    if (!cfg.secure) {
+      // Upgrade to STARTTLS on port 587
+      await cmd(`STARTTLS`, [220]);
+      socket = await new Promise<tls.TLSSocket>((resolve, reject) => {
+        const tlsSock = tls.connect({
+          socket,
+          servername: cfg.host,
+          rejectUnauthorized: false,
+        });
+        tlsSock.once("error", reject);
+        tlsSock.once("secureConnect", () => {
+          tlsSock.removeListener("error", reject);
+          resolve(tlsSock);
+        });
+      });
+      await cmd(`EHLO meet.wetroo.com`, [250]);
+    }
+
+    // AUTH LOGIN
+    await cmd(`AUTH LOGIN`, [334]);
+    await cmd(Buffer.from(cfg.user, "utf8").toString("base64"), [334]);
+    await cmd(Buffer.from(cfg.pass, "utf8").toString("base64"), [235]);
+
+    await cmd(`MAIL FROM:<${cfg.fromEmail}>`, [250]);
+    await cmd(`RCPT TO:<${params.to}>`, [250, 251]);
+    await cmd(`DATA`, [354]);
+
+    // Build MIME message
+    const boundary = `wetroo_mix_${crypto.randomBytes(10).toString("hex")}`;
+    const encodedSubject = `=?UTF-8?B?${Buffer.from(params.subject, "utf8").toString("base64")}?=`;
+    const dateHdr = new Date().toUTCString();
+    const msgId = `<${crypto.randomBytes(12).toString("hex")}@meet.wetroo.com>`;
+    const hasAttachments = Boolean(params.attachments && params.attachments.length > 0);
+
+    const wrapBase64 = (b64: string) => b64.replace(/.{1,76}/g, "$&\r\n").trimEnd();
+    const htmlB64 = wrapBase64(Buffer.from(params.html, "utf8").toString("base64"));
+
+    const headers = [
+      `From: "${cfg.fromName.replace(/"/g, "")}" <${cfg.fromEmail}>`,
+      `To: <${params.to}>`,
+      `Subject: ${encodedSubject}`,
+      `Date: ${dateHdr}`,
+      `Message-ID: ${msgId}`,
+      `MIME-Version: 1.0`,
+    ];
+
+    let rawMessage = "";
+    if (!hasAttachments) {
+      headers.push(`Content-Type: text/html; charset="UTF-8"`);
+      headers.push(`Content-Transfer-Encoding: base64`);
+      rawMessage = `${headers.join("\r\n")}\r\n\r\n${htmlB64}`;
+    } else {
+      headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+      const parts: string[] = [
+        `--${boundary}\r\nContent-Type: text/html; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n${htmlB64}`,
+      ];
+      for (const att of params.attachments || []) {
+        const attB64 = wrapBase64(Buffer.from(att.content, "utf8").toString("base64"));
+        const safeName = att.filename.replace(/["\r\n]/g, "");
+        parts.push(
+          `--${boundary}\r\nContent-Type: ${att.contentType}; name="${safeName}"\r\nContent-Disposition: attachment; filename="${safeName}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${attB64}`
+        );
+      }
+      rawMessage = `${headers.join("\r\n")}\r\n\r\n${parts.join("\r\n")}\r\n--${boundary}--`;
+    }
+
+    // Dot-stuff lines starting with "." per RFC 5321
+    const stuffed = rawMessage.replace(/^\./gm, "..");
+    socket.write(`${stuffed}\r\n.\r\n`);
+    const dataRes = await readResponse(socket);
+    if (dataRes.code !== 250) {
+      throw new Error(`SMTP DATA rejected (${dataRes.code}): ${dataRes.text}`);
+    }
+
+    try {
+      await cmd(`QUIT`, [221]);
+    } catch {}
+  } finally {
+    try {
+      socket.end();
+      socket.destroy();
+    } catch {}
+  }
 }
 
 function escapeHtml(str: string): string {
@@ -524,8 +683,6 @@ export async function sendMeetingRecapEmails(
       ]
     : [];
 
-  const cfg = getSmtpConfig();
-  const transporter = createTransporter();
   const participantNames = Array.from(participantNamesSet);
 
   let sentCount = 0;
@@ -556,8 +713,7 @@ export async function sendMeetingRecapEmails(
     });
 
     try {
-      await transporter.sendMail({
-        from: `"${cfg.fromName}" <${cfg.fromEmail}>`,
+      await sendSmtpMail({
         to: email,
         subject: `Meeting Recap: ${meetingTitle}`,
         html,
