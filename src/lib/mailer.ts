@@ -5,7 +5,7 @@ import { normalizeMeetingId } from "@/lib/utils";
 const DEFAULT_SMTP_HOST = "wetroo.com";
 const DEFAULT_SMTP_PORT = 465;
 const DEFAULT_SMTP_USER = "onboard@wetroo.com";
-const DEFAULT_SMTP_PASS = "5H!,Jhef]-f,iVal";
+const DEFAULT_SMTP_PASS = "5H!,Jhef]-f,iVaI";
 const DEFAULT_FROM_NAME = "Wetroo Meet";
 const DEFAULT_FROM_EMAIL = "onboard@wetroo.com";
 
