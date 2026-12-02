@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo, Suspense } fr
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { useLiveKitRoom, ParticipantUI } from "@/hooks/useLiveKitRoom";
 import { useAiNoteTaker } from "@/hooks/useAiNoteTaker";
+import { useMeetingRecorder } from "@/hooks/useMeetingRecorder";
 import { ChatMessageRecord } from "@/types/meeting";
 import { SvgSymbols } from "@/components/common/SvgSymbols";
 import { MeetingTopBar } from "@/components/meeting/MeetingTopBar";
@@ -63,11 +64,6 @@ function MeetingRoomContent() {
     setStableUserId(uid);
   }, []);
 
-  // Recording State
-  const [isRecording, setIsRecording] = useState(true);
-  const [isRecordingPaused, setIsRecordingPaused] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
-
   const isPanelOpenRef = useRef(isPanelOpen);
   isPanelOpenRef.current = isPanelOpen;
   const activeTabRef = useRef(activeTab);
@@ -97,6 +93,13 @@ function MeetingRoomContent() {
     meetingTitle: initialTitle,
     speakerName: initialName,
     speakerUserId: stableUserId,
+    onToast: showToast,
+  });
+
+  // Real Meeting Recorder + Google Drive integration (manual start, never auto-starts)
+  const recorder = useMeetingRecorder({
+    meetingId: mid,
+    meetingTitle: initialTitle,
     onToast: showToast,
   });
 
@@ -154,15 +157,6 @@ function MeetingRoomContent() {
     onShowToast: showToast,
     onIncomingChatMessage: handleIncomingChatMessage,
   });
-
-  // Recording timer
-  useEffect(() => {
-    if (!isRecording || isRecordingPaused) return;
-    const interval = setInterval(() => {
-      setRecordSeconds((s) => s + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isRecording, isRecordingPaused]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -339,6 +333,9 @@ function MeetingRoomContent() {
     if (confirm("Are you sure you want to leave this meeting?")) {
       const hadAiNotes = aiNoteTaker.isEnabled || aiNoteTaker.transcript.length > 0;
       aiNoteTaker.stopNoteTaker();
+      if (recorder.isRecording) {
+        recorder.stopRecording();
+      }
 
       if (roomRef.current) {
         roomRef.current.disconnect();
@@ -408,7 +405,8 @@ function MeetingRoomContent() {
         title={initialTitle}
         formattedMid={formattedMid}
         isLocked={isLocked}
-        isRecording={isRecording}
+        isRecording={recorder.isRecording}
+        isUploadingRecording={recorder.isUploading}
         layout={layout}
         onLayoutChange={setLayout}
         isWhiteboardActive={isWhiteboardActive}
@@ -474,11 +472,13 @@ function MeetingRoomContent() {
             onToggleTab={handleToggleTab}
             onSendReaction={sendReaction}
             onLeaveMeeting={handleLeaveMeeting}
-            isRecording={isRecording}
-            isRecordingPaused={isRecordingPaused}
-            recordSeconds={recordSeconds}
-            onTogglePauseRecording={() => setIsRecordingPaused((p) => !p)}
-            onStopRecording={() => setIsRecording(false)}
+            isRecording={recorder.isRecording}
+            isRecordingPaused={recorder.isPaused}
+            isRecordingUploading={recorder.isUploading}
+            recordSeconds={recorder.recordSeconds}
+            onStartRecording={recorder.startRecording}
+            onTogglePauseRecording={recorder.togglePauseRecording}
+            onStopRecording={recorder.stopRecording}
             isHandRaised={isHandRaised}
             onToggleHand={() => {
               toggleHand();

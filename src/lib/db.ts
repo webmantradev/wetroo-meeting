@@ -3,7 +3,10 @@ import mysql from "mysql2/promise";
 declare global {
   var mysqlPool: mysql.Pool | undefined;
   var meetingSchemaReady: Promise<void> | undefined;
+  var meetingSchemaVersion: number | undefined;
 }
+
+const SCHEMA_VERSION = 3;
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -33,10 +36,11 @@ if (process.env.NODE_ENV !== "production") {
  * Ensure database schema tables exist (idempotent, runs once per server process).
  */
 export async function ensureDatabaseSchema() {
-  if (global.meetingSchemaReady) {
+  if (global.meetingSchemaReady && global.meetingSchemaVersion === SCHEMA_VERSION) {
     return global.meetingSchemaReady;
   }
 
+  global.meetingSchemaVersion = SCHEMA_VERSION;
   global.meetingSchemaReady = (async () => {
     try {
     // 1. Meetings Table
@@ -222,6 +226,41 @@ export async function ensureDatabaseSchema() {
         \`action_items_json\` LONGTEXT DEFAULT NULL,
         \`full_transcript\` LONGTEXT DEFAULT NULL,
         \`updated_at\` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX (\`meeting_id\`),
+        INDEX (\`account_user_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 13. Google Drive OAuth Tokens (per Wetroo account)
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`meeting_gdrive_tokens\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`account_user_id\` INT NOT NULL UNIQUE,
+        \`google_email\` VARCHAR(255) DEFAULT NULL,
+        \`google_name\` VARCHAR(255) DEFAULT NULL,
+        \`access_token\` TEXT NOT NULL,
+        \`refresh_token\` TEXT DEFAULT NULL,
+        \`expiry_ms\` BIGINT DEFAULT NULL,
+        \`folder_id\` VARCHAR(128) DEFAULT NULL,
+        \`updated_at\` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX (\`account_user_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 14. Saved Meeting Recordings (Google Drive links + metadata)
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`meeting_recordings\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`meeting_id\` VARCHAR(32) NOT NULL,
+        \`account_user_id\` INT DEFAULT NULL,
+        \`file_name\` VARCHAR(255) NOT NULL,
+        \`mime_type\` VARCHAR(100) DEFAULT 'video/webm',
+        \`file_size\` BIGINT DEFAULT 0,
+        \`duration_seconds\` INT DEFAULT 0,
+        \`gdrive_file_id\` VARCHAR(128) DEFAULT NULL,
+        \`gdrive_web_view_link\` VARCHAR(512) DEFAULT NULL,
+        \`google_email\` VARCHAR(255) DEFAULT NULL,
+        \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
         INDEX (\`meeting_id\`),
         INDEX (\`account_user_id\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

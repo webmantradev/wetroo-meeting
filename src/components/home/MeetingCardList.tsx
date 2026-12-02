@@ -139,7 +139,7 @@ export default function MeetingCardList({
                   <span>&bull;</span>
                   <span>ID: {fMid}</span>
                   <span>&bull;</span>
-                  <span className={`gm-status-pill ${m.status || "active"}`}>
+                  <span className={`gm-status-pill gm-status-${m.status || "active"}`}>
                     {m.status || "active"}
                   </span>
                 </div>

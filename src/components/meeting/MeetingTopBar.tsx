@@ -7,6 +7,7 @@ interface MeetingTopBarProps {
   formattedMid: string;
   isLocked: boolean;
   isRecording?: boolean;
+  isUploadingRecording?: boolean;
   layout: "gallery" | "speaker";
   onLayoutChange: (l: "gallery" | "speaker") => void;
   isWhiteboardActive: boolean;
@@ -22,7 +23,8 @@ export function MeetingTopBar({
   title,
   formattedMid,
   isLocked,
-  isRecording = true,
+  isRecording = false,
+  isUploadingRecording = false,
   layout,
   onLayoutChange,
   isWhiteboardActive,
@@ -73,6 +75,20 @@ export function MeetingTopBar({
             <span className="rec-dot"></span> REC
           </span>
         )}
+
+        {isUploadingRecording && (
+          <span
+            className="rec-chip"
+            style={{
+              background: "rgba(117, 57, 255, 0.2)",
+              color: "#DDD6FE",
+              borderColor: "rgba(117, 57, 255, 0.45)",
+            }}
+          >
+            Saving to Drive…
+          </span>
+        )}
+
         <span className="net tip-down" data-tip="LiveKit SFU: Connected">
           <svg className="ic ic-sm">
             <use href="#i-wifi"></use>

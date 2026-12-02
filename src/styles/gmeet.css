@@ -693,6 +693,10 @@ body.gmeet-body, .gmeet-body {
 }
 
 .gm-status-pill {
+  position: static;
+  inset: auto;
+  display: inline-flex;
+  align-items: center;
   font-size: 10.5px;
   font-weight: 600;
   padding: 2px 9px;
@@ -701,19 +705,19 @@ body.gmeet-body, .gmeet-body {
   letter-spacing: 0.04em;
 }
 
-.gm-status-pill.active {
+.gm-status-pill.gm-status-active {
   background: #DCFCE7;
   color: #166534;
   border: 1px solid #BBF7D0;
 }
 
-.gm-status-pill.waiting {
+.gm-status-pill.gm-status-waiting {
   background: #FEF3C7;
   color: #92400E;
   border: 1px solid #FDE68A;
 }
 
-.gm-status-pill.ended {
+.gm-status-pill.gm-status-ended {
   background: #F1F5F9;
   color: #64748B;
   border: 1px solid #E2E8F0;

@@ -20,7 +20,9 @@ interface ControlDockProps {
   onLeaveMeeting: () => void;
   isRecording?: boolean;
   isRecordingPaused?: boolean;
+  isRecordingUploading?: boolean;
   recordSeconds?: number;
+  onStartRecording?: () => void;
   onTogglePauseRecording?: () => void;
   onStopRecording?: () => void;
   isHandRaised?: boolean;
@@ -50,9 +52,11 @@ export function ControlDock({
   onToggleTab,
   onSendReaction,
   onLeaveMeeting,
-  isRecording = true,
+  isRecording = false,
   isRecordingPaused = false,
-  recordSeconds = 70,
+  isRecordingUploading = false,
+  recordSeconds = 0,
+  onStartRecording,
   onTogglePauseRecording,
   onStopRecording,
   isHandRaised = false,
@@ -216,6 +220,34 @@ export function ControlDock({
             </span>
           )}
         </button>
+
+        {/* Record Meeting Toggle */}
+        {onStartRecording && (
+          <button
+            type="button"
+            className={`d-btn ${isRecording ? "active" : ""}`}
+            id="btnRec"
+            disabled={isRecordingUploading}
+            data-tip={
+              isRecordingUploading
+                ? "Saving recording to Google Drive…"
+                : isRecording
+                  ? "Stop recording & save to Google Drive"
+                  : "Record meeting to Google Drive"
+            }
+            onClick={() => (isRecording ? onStopRecording?.() : onStartRecording())}
+            style={
+              isRecording
+                ? { background: "#EF4444", color: "#FFFFFF", boxShadow: "0 0 0 3px rgba(239, 68, 68, 0.35)" }
+                : undefined
+            }
+          >
+            <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="4" fill={isRecording ? "#FFFFFF" : "#EF4444"} stroke="none" />
+            </svg>
+          </button>
+        )}
 
         {/* AI Note Taker Toggle */}
         {onToggleAiNotes && (
