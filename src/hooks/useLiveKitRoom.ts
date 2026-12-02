@@ -33,6 +33,7 @@ interface UseLiveKitRoomProps {
   initialMic: boolean;
   initialCam: boolean;
   meetingTitle: string;
+  enabled?: boolean;
   onKickSelf: () => void;
   onShowToast: (msg: string) => void;
   onIncomingChatMessage?: (msg: ChatMessageRecord) => void;
@@ -45,6 +46,7 @@ export function useLiveKitRoom({
   initialMic,
   initialCam,
   meetingTitle,
+  enabled = true,
   onKickSelf,
   onShowToast,
   onIncomingChatMessage,
@@ -187,6 +189,10 @@ export function useLiveKitRoom({
 
   // Connect to LiveKit SFU Room ONCE per meeting session
   useEffect(() => {
+    if (!enabled) {
+      setRoomState("disconnected");
+      return;
+    }
     let isCancelled = false;
     let activeRoom: Room | null = null;
 
@@ -429,7 +435,7 @@ export function useLiveKitRoom({
       isCancelled = true;
       activeRoom?.disconnect();
     };
-  }, [mid, userName, isHost, meetingTitle, initialMic, initialCam]);
+  }, [mid, userName, isHost, meetingTitle, initialMic, initialCam, enabled]);
 
   // Hardware control: Mic
   const toggleMic = useCallback(async () => {

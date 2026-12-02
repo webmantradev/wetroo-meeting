@@ -53,7 +53,13 @@ function MeetingRoomContent() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [originUrl, setOriginUrl] = useState("");
   const [stableUserId, setStableUserId] = useState("user_me");
-  const [hasLeftMeeting, setHasLeftMeeting] = useState(false);
+  const [hasLeftMeeting, setHasLeftMeeting] = useState(() => {
+    if (searchParams.get("ended") === "1") return true;
+    if (typeof window !== "undefined") {
+      return sessionStorage.getItem(`wetroo_left_${normalizeMeetingId(rawMid)}`) === "1";
+    }
+    return false;
+  });
   const [waitingRecapAfterUpload, setWaitingRecapAfterUpload] = useState(false);
   const recapFiredRef = useRef(false);
 
@@ -149,6 +155,7 @@ function MeetingRoomContent() {
     initialMic,
     initialCam,
     meetingTitle: initialTitle,
+    enabled: !hasLeftMeeting,
     onKickSelf: handleKickSelf,
     onShowToast: showToast,
     onIncomingChatMessage: handleIncomingChatMessage,
@@ -168,8 +175,9 @@ function MeetingRoomContent() {
     }
   }, []);
 
-  // Presence heartbeat every 15 seconds
+  // Presence heartbeat every 15 seconds (skip once user has left)
   useEffect(() => {
+    if (hasLeftMeeting) return;
     const resolvedEmail =
       initialEmail ||
       (typeof window !== "undefined" ? localStorage.getItem("wetroo_email") || "" : "");
@@ -195,7 +203,7 @@ function MeetingRoomContent() {
     sendHeartbeat();
     const interval = setInterval(sendHeartbeat, 15000);
     return () => clearInterval(interval);
-  }, [mid, initialName, initialEmail, isHost, isMicOn, isCameraOn, isHandRaised, roomRef]);
+  }, [hasLeftMeeting, mid, initialName, initialEmail, isHost, isMicOn, isCameraOn, isHandRaised, roomRef]);
 
   // Reset unread count whenever user is actively viewing chat
   useEffect(() => {
@@ -391,6 +399,12 @@ function MeetingRoomContent() {
         }),
       }).catch(() => {});
 
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(`wetroo_left_${mid}`, "1");
+        const url = new URL(window.location.href);
+        url.searchParams.set("ended", "1");
+        window.history.replaceState(null, "", url.pathname + url.search);
+      }
       setHasLeftMeeting(true);
 
       if (isHost) {
@@ -417,7 +431,10 @@ function MeetingRoomContent() {
 
   const handleRejoinMeeting = () => {
     if (typeof window !== "undefined") {
-      window.location.reload();
+      sessionStorage.removeItem(`wetroo_left_${mid}`);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("ended");
+      window.location.href = url.pathname + url.search;
     } else {
       setHasLeftMeeting(false);
     }

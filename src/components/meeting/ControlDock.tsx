@@ -267,23 +267,37 @@ export function ControlDock({
                 onClick={(e) => e.stopPropagation()}
                 style={{
                   position: "absolute",
-                  bottom: "calc(100% + 12px)",
+                  bottom: "calc(100% + 14px)",
                   left: "50%",
                   transform: "translateX(-50%)",
-                  width: 245,
+                  width: 296,
+                  maxWidth: "calc(100vw - 24px)",
+                  boxSizing: "border-box",
                   background: "#FFFFFF",
                   border: "1px solid #E2E8F0",
-                  borderRadius: 12,
-                  padding: 8,
-                  boxShadow: "0 12px 32px rgba(15, 23, 42, 0.18)",
+                  borderRadius: 14,
+                  padding: "10px 10px 8px",
+                  boxShadow: "0 14px 36px rgba(15, 23, 42, 0.24)",
                   zIndex: 60,
                   display: "flex",
                   flexDirection: "column",
                   gap: 4,
                   color: "#0F172A",
+                  whiteSpace: "normal",
                 }}
               >
-                <div style={{ fontSize: 11, fontWeight: 700, color: "#64748B", padding: "4px 8px", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: "#64748B",
+                    padding: "2px 8px 6px",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    borderBottom: "1px solid #F1F5F9",
+                    marginBottom: 4,
+                  }}
+                >
                   Choose recording mode
                 </div>
                 {(
@@ -317,26 +331,70 @@ export function ControlDock({
                     }}
                     style={{
                       display: "flex",
-                      alignItems: "flex-start",
-                      gap: 10,
+                      alignItems: "center",
+                      gap: 12,
                       width: "100%",
+                      boxSizing: "border-box",
                       textAlign: "left",
-                      padding: "8px 10px",
-                      borderRadius: 8,
+                      padding: "9px 10px",
+                      borderRadius: 10,
                       border: "none",
                       background: "transparent",
                       cursor: "pointer",
                       color: "#0F172A",
+                      whiteSpace: "normal",
+                      transition: "background 0.15s ease",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#F1F5F9")}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#F5F3FF")}
                     onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
                   >
-                    <svg className="ic" style={{ width: 18, height: 18, marginTop: 2, flexShrink: 0, color: "#6C2BD9" }}>
-                      <use href={item.icon}></use>
-                    </svg>
-                    <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.2 }}>{item.title}</span>
-                      <span style={{ fontSize: 11, color: "#64748B", lineHeight: 1.3 }}>{item.desc}</span>
+                    <span
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 9,
+                        background: "#F3E8FF",
+                        color: "#6C2BD9",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      <svg className="ic" style={{ width: 17, height: 17 }}>
+                        <use href={item.icon}></use>
+                      </svg>
+                    </span>
+                    <span
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 2,
+                        minWidth: 0,
+                        flex: 1,
+                        whiteSpace: "normal",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 600,
+                          lineHeight: 1.25,
+                          color: "#0F172A",
+                        }}
+                      >
+                        {item.title}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          color: "#64748B",
+                          lineHeight: 1.35,
+                          overflowWrap: "break-word",
+                        }}
+                      >
+                        {item.desc}
+                      </span>
                     </span>
                   </button>
                 ))}

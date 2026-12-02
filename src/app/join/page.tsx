@@ -179,6 +179,7 @@ function JoinLobbyContent() {
     if (typeof window !== "undefined") {
       localStorage.setItem("wetroo_name", name);
       if (email) localStorage.setItem("wetroo_email", email);
+      sessionStorage.removeItem(`wetroo_left_${mid}`);
     }
 
     // Stop preview stream before opening LiveKit room
