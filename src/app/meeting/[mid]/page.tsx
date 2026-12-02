@@ -56,7 +56,10 @@ function MeetingRoomContent() {
   const [hasLeftMeeting, setHasLeftMeeting] = useState(() => {
     if (searchParams.get("ended") === "1") return true;
     if (typeof window !== "undefined") {
-      return sessionStorage.getItem(`wetroo_left_${normalizeMeetingId(rawMid)}`) === "1";
+      // Navigating to /meeting/[mid] without ?ended=1 is an explicit join/rejoin —
+      // clear any stale "left" flag from an earlier session in this tab.
+      sessionStorage.removeItem(`wetroo_left_${normalizeMeetingId(rawMid)}`);
+      sessionStorage.removeItem(`wetroo_left_${rawMid}`);
     }
     return false;
   });

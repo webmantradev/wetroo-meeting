@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { MeetingRecord } from "@/types/meeting";
-import { formatMeetingId, formatTime, formatTimeAdd, copyToClipboard } from "@/lib/utils";
+import { formatMeetingId, formatTime, formatTimeAdd, copyToClipboard, normalizeMeetingId } from "@/lib/utils";
 
 interface MeetingCardListProps {
   meetings: MeetingRecord[];
@@ -171,7 +171,16 @@ export default function MeetingCardList({
                   <use href="#i-copy" />
                 </svg>
               </button>
-              <Link href={joinHref} className="gm-btn-join-card">
+              <Link
+                href={joinHref}
+                className="gm-btn-join-card"
+                onClick={() => {
+                  if (typeof window !== "undefined") {
+                    sessionStorage.removeItem(`wetroo_left_${normalizeMeetingId(m.meeting_id)}`);
+                    sessionStorage.removeItem(`wetroo_left_${m.meeting_id}`);
+                  }
+                }}
+              >
                 {m.status === "ended" ? "Rejoin" : "Join"}
               </Link>
             </div>
