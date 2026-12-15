@@ -6,7 +6,7 @@ declare global {
   var meetingSchemaVersion: number | undefined;
 }
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -286,6 +286,19 @@ export async function ensureDatabaseSchema() {
         \`sent_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
         UNIQUE KEY \`unique_meeting_recipient\` (\`meeting_id\`, \`recipient_email\`),
         INDEX (\`meeting_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 16. Single-use SSO tokens issued by Wetroo CRM panel
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`wetroo_meet_sso_tokens\` (
+        \`token\` VARCHAR(128) NOT NULL PRIMARY KEY,
+        \`user_id\` INT NOT NULL,
+        \`expires_at\` BIGINT NOT NULL,
+        \`used_at\` DATETIME DEFAULT NULL,
+        \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX \`idx_sso_user_id\` (\`user_id\`),
+        INDEX \`idx_sso_expires_at\` (\`expires_at\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
     } catch (err) {
