@@ -6,7 +6,7 @@ declare global {
   var meetingSchemaVersion: number | undefined;
 }
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -301,6 +301,22 @@ export async function ensureDatabaseSchema() {
         INDEX \`idx_sso_expires_at\` (\`expires_at\`)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+
+    // 17. Meeting Log / Intelligence schema extensions (v5)
+    const alterStatements = [
+      "ALTER TABLE `meetings` ADD COLUMN `ended_at` DATETIME DEFAULT NULL AFTER `updated_at`",
+      "ALTER TABLE `meeting_ai_notes` ADD COLUMN `decisions_json` LONGTEXT DEFAULT NULL AFTER `key_points_json`",
+      "ALTER TABLE `meeting_ai_notes` ADD COLUMN `topics_json` LONGTEXT DEFAULT NULL AFTER `action_items_json`",
+      "ALTER TABLE `meeting_ai_notes` ADD COLUMN `sentiment_json` TEXT DEFAULT NULL AFTER `topics_json`",
+      "ALTER TABLE `meeting_transcripts` ADD COLUMN `tag` VARCHAR(32) DEFAULT NULL AFTER `text`",
+    ];
+    for (const stmt of alterStatements) {
+      try {
+        await db.execute(stmt);
+      } catch {
+        // Column already exists
+      }
+    }
     } catch (err) {
       global.meetingSchemaReady = undefined;
       console.warn("Schema initialization check notice:", err);

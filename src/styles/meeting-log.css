@@ -1,0 +1,775 @@
+/* ==========================================================================
+   Wetroo Meet — Meeting Log (Meeting Intelligence Dashboard) Styles
+   Matches WetrooCRM purple/slate palette + 3-column dashboard UX
+   ========================================================================== */
+
+.gm-main.gm-main-full {
+  max-width: none !important;
+  width: 100%;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 64px);
+  overflow: hidden;
+}
+
+.mlog-root {
+  --ml-bg: #f5f7fb;
+  --ml-card: #ffffff;
+  --ml-ink: #0f172a;
+  --ml-muted: #64748b;
+  --ml-line: #e6e9f0;
+  --ml-primary: #7539ff;
+  --ml-primary-50: #f5f3ff;
+  --ml-blue: #1a73e8;
+  --ml-blue-50: #e8f0fe;
+  --ml-green: #188038;
+  --ml-green-50: #e6f4ea;
+  --ml-amber: #b06000;
+  --ml-amber-50: #fef7e0;
+  --ml-red: #c5221f;
+  --ml-red-50: #fce8e6;
+  --ml-violet: #7c3aed;
+  --ml-violet-50: #f3e8ff;
+  --ml-radius: 14px;
+  --ml-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
+
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(1100px 420px at 0% -10%, #ede9fe 0%, transparent 55%),
+    radial-gradient(900px 380px at 100% 0%, #e8f0fe 0%, transparent 55%),
+    var(--ml-bg);
+  color: var(--ml-ink);
+  font-size: 13.5px;
+  overflow: hidden;
+}
+
+/* Sub-header bar */
+.mlog-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 20px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ml-line);
+  flex-wrap: wrap;
+}
+
+.mlog-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.mlog-brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #7539ff, #5b21b6);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.mlog-brand h1 {
+  font-size: 15.5px;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.mlog-brand small {
+  color: var(--ml-muted);
+  font-size: 12px;
+  display: block;
+}
+
+.mlog-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mlog-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 20px;
+  background: var(--ml-green-50);
+  color: var(--ml-green);
+}
+
+.mlog-conn.off {
+  background: #f1f5f9;
+  color: var(--ml-muted);
+}
+
+.mlog-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.mlog-sel {
+  border: 1px solid var(--ml-line);
+  border-radius: 9px;
+  padding: 6px 10px;
+  background: #ffffff;
+  color: var(--ml-ink);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+}
+
+.mlog-sel:focus {
+  border-color: var(--ml-primary);
+}
+
+/* KPI Strip */
+.mlog-kpis {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  padding: 14px 20px 0;
+}
+
+.mlog-kpi {
+  background: var(--ml-card);
+  border: 1px solid var(--ml-line);
+  border-radius: 12px;
+  padding: 11px 13px;
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  box-shadow: var(--ml-shadow);
+  min-width: 0;
+}
+
+.mlog-kpi-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.mlog-kpi-lbl {
+  font-size: 11.5px;
+  color: var(--ml-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mlog-kpi-val {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.mlog-kpi-sub {
+  font-size: 11px;
+  color: var(--ml-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mlog-c-blue { background: var(--ml-blue-50); color: var(--ml-blue); }
+.mlog-c-violet { background: var(--ml-violet-50); color: var(--ml-violet); }
+.mlog-c-green { background: var(--ml-green-50); color: var(--ml-green); }
+.mlog-c-amber { background: var(--ml-amber-50); color: var(--ml-amber); }
+.mlog-c-red { background: var(--ml-red-50); color: var(--ml-red); }
+.mlog-c-muted { background: #f1f5f9; color: #64748b; }
+
+/* Main 3-Column Grid */
+.mlog-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 300px 1fr 350px;
+  gap: 14px;
+  padding: 14px 20px 16px;
+}
+
+.mlog-panel {
+  background: var(--ml-card);
+  border: 1px solid var(--ml-line);
+  border-radius: var(--ml-radius);
+  box-shadow: var(--ml-shadow);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mlog-panel-head {
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--ml-line);
+  flex: none;
+}
+
+.mlog-panel-head h3 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mlog-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.mlog-search {
+  position: relative;
+}
+
+.mlog-search-ic {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ml-muted);
+  pointer-events: none;
+}
+
+.mlog-input {
+  width: 100%;
+  border: 1px solid var(--ml-line);
+  border-radius: 9px;
+  padding: 7px 10px 7px 32px;
+  font-size: 12.5px;
+  font-family: inherit;
+  background: var(--ml-bg);
+  color: var(--ml-ink);
+  outline: none;
+}
+
+.mlog-input:focus {
+  border-color: var(--ml-primary);
+  background: #ffffff;
+}
+
+.mlog-chips {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+  flex-wrap: wrap;
+}
+
+.mlog-chip {
+  border: 1px solid var(--ml-line);
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ml-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mlog-chip.active {
+  background: var(--ml-primary);
+  border-color: var(--ml-primary);
+  color: #ffffff;
+}
+
+/* Badges & Avatars */
+.mlog-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.mlog-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 11px;
+  flex: none;
+}
+
+.mlog-stack {
+  display: flex;
+  margin-top: 7px;
+  align-items: center;
+}
+
+.mlog-stack .mlog-avatar {
+  width: 22px;
+  height: 22px;
+  font-size: 9px;
+  border: 2px solid #ffffff;
+  margin-left: -6px;
+}
+
+.mlog-stack .mlog-avatar:first-child {
+  margin-left: 0;
+}
+
+/* Left Meeting List */
+.mlog-day {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ml-muted);
+  padding: 11px 15px 4px;
+  font-weight: 700;
+}
+
+.mlog-mtg {
+  padding: 10px 15px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid #f1f3f7;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.mlog-mtg:hover {
+  background: #faf9ff;
+}
+
+.mlog-mtg.active {
+  background: var(--ml-primary-50);
+  border-left-color: var(--ml-primary);
+}
+
+.mlog-mtg-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ml-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mlog-mtg-meta {
+  font-size: 11.5px;
+  color: var(--ml-muted);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+/* Center Panel */
+.mlog-mhead {
+  padding: 15px 18px;
+  border-bottom: 1px solid var(--ml-line);
+  flex: none;
+}
+
+.mlog-mtitle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mlog-mtitle-row h2 {
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.mlog-minfo {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  color: var(--ml-muted);
+  font-size: 12px;
+  margin-top: 6px;
+  align-items: center;
+}
+
+.mlog-minfo-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mlog-code {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  background: var(--ml-bg);
+  border: 1px solid var(--ml-line);
+  padding: 1px 7px;
+  border-radius: 6px;
+  color: var(--ml-ink);
+  font-size: 11.5px;
+}
+
+.mlog-btn {
+  border: 1px solid var(--ml-line);
+  background: #ffffff;
+  color: var(--ml-ink);
+  padding: 6px 11px;
+  border-radius: 9px;
+  font-weight: 600;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s ease;
+}
+
+.mlog-btn:hover:not(:disabled) {
+  background: #f8f7ff;
+  border-color: #d8ccff;
+}
+
+.mlog-btn.primary {
+  background: var(--ml-primary);
+  border-color: var(--ml-primary);
+  color: #ffffff;
+}
+
+.mlog-btn.primary:hover:not(:disabled) {
+  background: #6126eb;
+}
+
+.mlog-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Playback bar */
+.mlog-player {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 13px;
+}
+
+.mlog-play {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--ml-primary);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+}
+
+.mlog-timeline {
+  flex: 1;
+  position: relative;
+  height: 28px;
+  cursor: pointer;
+}
+
+.mlog-segs {
+  position: absolute;
+  inset: 8px 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #eef0f5;
+  display: flex;
+}
+
+.mlog-segs span {
+  height: 100%;
+  display: block;
+}
+
+.mlog-cursor {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--ml-ink);
+  border-radius: 2px;
+  pointer-events: none;
+  transition: left 0.15s linear;
+}
+
+.mlog-cursor::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ml-ink);
+}
+
+.mlog-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--ml-muted);
+  white-space: nowrap;
+}
+
+.mlog-tools {
+  display: flex;
+  gap: 8px;
+  margin-top: 11px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.mlog-tools .mlog-search {
+  flex: 1;
+  min-width: 160px;
+}
+
+/* Transcript lines */
+.mlog-tr {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px 18px;
+  scroll-behavior: smooth;
+}
+
+.mlog-line {
+  display: flex;
+  gap: 11px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  margin-top: 3px;
+  transition: background 0.18s ease;
+}
+
+.mlog-line:hover {
+  background: #faf9ff;
+}
+
+.mlog-line.now {
+  background: var(--ml-primary-50);
+}
+
+.mlog-who {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.mlog-ts {
+  color: var(--ml-primary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  margin-left: 8px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+}
+
+.mlog-ts:hover {
+  text-decoration: underline;
+}
+
+.mlog-line p {
+  margin: 3px 0 0;
+  color: #2b3242;
+  line-height: 1.5;
+}
+
+.mlog-line mark {
+  background: #fde68a;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* Right AI Insights Panel */
+.mlog-sec {
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--ml-line);
+}
+
+.mlog-sec:last-child {
+  border-bottom: 0;
+}
+
+.mlog-sec h4 {
+  font-size: 12.5px;
+  font-weight: 700;
+  margin: 0 0 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mlog-sec h4 small {
+  color: var(--ml-muted);
+  font-weight: 500;
+  font-size: 11px;
+}
+
+.mlog-summary {
+  color: #2b3242;
+  font-size: 12.5px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.mlog-bul {
+  padding-left: 16px;
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: #2b3242;
+}
+
+.mlog-bul li {
+  margin: 4px 0;
+  line-height: 1.45;
+}
+
+.mlog-act {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 7px 0;
+  border-bottom: 1px dashed var(--ml-line);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.mlog-act:last-child {
+  border-bottom: 0;
+}
+
+.mlog-act input {
+  margin-top: 3px;
+  accent-color: var(--ml-primary);
+  cursor: pointer;
+}
+
+.mlog-act.done .mlog-act-txt {
+  text-decoration: line-through;
+  color: var(--ml-muted);
+}
+
+.mlog-act small {
+  display: block;
+  color: var(--ml-muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.mlog-bar {
+  height: 6px;
+  background: #eef0f5;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.mlog-bar span {
+  display: block;
+  height: 100%;
+}
+
+.mlog-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mlog-topics span {
+  background: var(--ml-bg);
+  border: 1px solid var(--ml-line);
+  border-radius: 20px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  color: var(--ml-ink);
+}
+
+.mlog-ppl {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 0;
+  font-size: 12.5px;
+}
+
+.mlog-ppl small {
+  display: block;
+  color: var(--ml-muted);
+  font-size: 11px;
+}
+
+.mlog-empty {
+  color: var(--ml-muted);
+  text-align: center;
+  padding: 36px 20px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.mlog-empty b {
+  color: var(--ml-ink);
+  display: block;
+  margin-bottom: 4px;
+}
+
+@media (max-width: 1280px) {
+  .mlog-grid {
+    grid-template-columns: 260px 1fr 310px;
+  }
+  .mlog-kpis {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 980px) {
+  .gm-main.gm-main-full {
+    height: auto;
+    overflow: visible;
+  }
+  .mlog-root {
+    overflow: visible;
+  }
+  .mlog-grid {
+    grid-template-columns: 1fr;
+  }
+  .mlog-scroll,
+  .mlog-tr {
+    max-height: 460px;
+  }
+  .mlog-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

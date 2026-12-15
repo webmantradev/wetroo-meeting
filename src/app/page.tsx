@@ -12,6 +12,7 @@ import InPersonNotesModal from "@/components/home/InPersonNotesModal";
 import LoginModal from "@/components/home/LoginModal";
 import UpgradePlanModal from "@/components/home/UpgradePlanModal";
 import MeetingNotesModal from "@/components/home/MeetingNotesModal";
+import MeetingLogDashboard from "@/components/home/log/MeetingLogDashboard";
 import { MeetingRecord } from "@/types/meeting";
 import type { AuthUser } from "@/lib/auth";
 
@@ -103,7 +104,7 @@ function HomePageContent() {
   }, []);
 
   useEffect(() => {
-    if (!isAuthLoading) {
+    if (!isAuthLoading && activeTab !== "log") {
       loadMeetings(selectedDate, activeTab, user);
     }
   }, [selectedDate, activeTab, user, isAuthLoading, loadMeetings]);
@@ -220,49 +221,60 @@ function HomePageContent() {
       <div className="gm-layout">
         <HomeSidebar activeTab={activeTab} onSelectTab={setActiveTab} />
 
-        <main className="gm-main">
-          {/* Top Date & Calendar Bar (or Previous Meetings Heading) */}
-          {activeTab === "meetings" ? (
-            <DateSliderBar
-              selectedDate={selectedDate}
-              onSelectDate={handleSelectDate}
-              sliderCenterDate={sliderCenterDate}
-              onChangeSliderWindow={handleChangeSliderWindow}
-              showCalendarPopover={showCalendarPopover}
-              onToggleCalendarPopover={() => setShowCalendarPopover((prev) => !prev)}
-              onCloseCalendarPopover={() => setShowCalendarPopover(false)}
-            />
-          ) : (
-            <div className="gm-date-bar">
-              <div className="gm-date-left">
-                <span className="gm-date-title">Previous Meetings</span>
-              </div>
-              {user && (
-                <span style={{ fontSize: 13, color: "#64748B" }}>
-                  Account: <b style={{ color: "#0F172A" }}>{user.fullname}</b>
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Safety Information Banner */}
-          <SafetyBanner />
-
-          {/* Meetings Area */}
-          <div className="gm-meetings-area">
-            <MeetingCardList
-              meetings={meetings}
-              isLoading={isLoading || isAuthLoading}
-              selectedDate={selectedDate}
-              isAuthenticated={Boolean(user)}
-              isPreviousView={activeTab === "previous"}
-              userName={user?.fullname}
-              onOpenNewDropdown={handleOpenCreateLater}
-              onOpenLogin={() => openLogin("Sign in with your Wetroo account to view your meetings.")}
-              onViewAiNotes={(m) => setViewNotesMeeting(m)}
+        <main className={`gm-main ${activeTab === "log" ? "gm-main-full" : ""}`}>
+          {activeTab === "log" ? (
+            <MeetingLogDashboard
+              user={user}
+              isAuthLoading={isAuthLoading}
+              onOpenLogin={() => openLogin("Sign in with your Wetroo account to view meeting logs.")}
               onShowToast={showToast}
             />
-          </div>
+          ) : (
+            <>
+              {/* Top Date & Calendar Bar (or Previous Meetings Heading) */}
+              {activeTab === "meetings" ? (
+                <DateSliderBar
+                  selectedDate={selectedDate}
+                  onSelectDate={handleSelectDate}
+                  sliderCenterDate={sliderCenterDate}
+                  onChangeSliderWindow={handleChangeSliderWindow}
+                  showCalendarPopover={showCalendarPopover}
+                  onToggleCalendarPopover={() => setShowCalendarPopover((prev) => !prev)}
+                  onCloseCalendarPopover={() => setShowCalendarPopover(false)}
+                />
+              ) : (
+                <div className="gm-date-bar">
+                  <div className="gm-date-left">
+                    <span className="gm-date-title">Previous Meetings</span>
+                  </div>
+                  {user && (
+                    <span style={{ fontSize: 13, color: "#64748B" }}>
+                      Account: <b style={{ color: "#0F172A" }}>{user.fullname}</b>
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {/* Safety Information Banner */}
+              <SafetyBanner />
+
+              {/* Meetings Area */}
+              <div className="gm-meetings-area">
+                <MeetingCardList
+                  meetings={meetings}
+                  isLoading={isLoading || isAuthLoading}
+                  selectedDate={selectedDate}
+                  isAuthenticated={Boolean(user)}
+                  isPreviousView={activeTab === "previous"}
+                  userName={user?.fullname}
+                  onOpenNewDropdown={handleOpenCreateLater}
+                  onOpenLogin={() => openLogin("Sign in with your Wetroo account to view your meetings.")}
+                  onViewAiNotes={(m) => setViewNotesMeeting(m)}
+                  onShowToast={showToast}
+                />
+              </div>
+            </>
+          )}
         </main>
       </div>
 

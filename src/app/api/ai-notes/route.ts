@@ -2,13 +2,26 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
 import { getAuthenticatedUser } from "@/lib/auth";
 import { normalizeMeetingId } from "@/lib/utils";
+import {
+  actionItemsToStrings,
+  detectTranscriptTag,
+  estimateFallbackSentiment,
+  normalizeActionItems,
+  normalizeSentiment,
+  safeJsonParse,
+  type SentimentBreakdown,
+  type StructuredActionItem,
+} from "@/lib/meetingLogUtils";
 
 export const dynamic = "force-dynamic";
 
 interface StructuredAiNotes {
   summary: string;
   key_points: string[];
-  action_items: string[];
+  decisions: string[];
+  action_items: StructuredActionItem[];
+  topics: string[];
+  sentiment: SentimentBreakdown | null;
 }
 
 function buildFallbackSummary(
@@ -27,15 +40,16 @@ function buildFallbackSummary(
     return {
       summary: `No spoken transcript was captured yet for "${title}". Enable the AI Note Taker and speak during the meeting to generate notes automatically.`,
       key_points: [],
+      decisions: [],
       action_items: [],
+      topics: [],
+      sentiment: null,
     };
   }
 
   const speakers = Array.from(new Set(cleanedLines.map((s) => s.speaker)));
-  const actionCueRegex =
-    /\b(will|need to|needs to|should|must|action|follow[\s-]?up|send|share|schedule|prepare|create|update|review|check|call|email|deadline|by tomorrow|by friday|next step|todo|to-do|assign|complete|deliver)\b/i;
-
-  const actionItems: string[] = [];
+  const actionItems: StructuredActionItem[] = [];
+  const decisions: string[] = [];
   const keyPoints: string[] = [];
   const seen = new Set<string>();
 
@@ -44,8 +58,11 @@ function buildFallbackSummary(
     if (seen.has(normalized)) continue;
     seen.add(normalized);
 
-    if (actionCueRegex.test(item.text) && actionItems.length < 8) {
-      actionItems.push(`${item.speaker}: ${item.text}`);
+    const tag = detectTranscriptTag(item.text);
+    if (tag === "decision" && decisions.length < 6) {
+      decisions.push(item.text);
+    } else if (tag === "action" && actionItems.length < 8) {
+      actionItems.push({ owner: item.speaker, text: item.text, done: false });
     } else if (item.text.split(/\s+/).length >= 4 && keyPoints.length < 8) {
       keyPoints.push(`${item.speaker}: ${item.text}`);
     }
@@ -83,7 +100,10 @@ function buildFallbackSummary(
   return {
     summary: summaryParts.join(" "),
     key_points: keyPoints,
+    decisions,
     action_items: actionItems,
+    topics: [],
+    sentiment: estimateFallbackSentiment(cleanedLines.map((l) => l.text)),
   };
 }
 
@@ -130,7 +150,7 @@ async function generateWithOpenAi(
           {
             role: "system",
             content:
-              "You are Wetroo AI Note Taker. Summarize the meeting transcript into strict JSON with keys: summary (string, 2-4 concise sentences), key_points (array of concise strings), action_items (array of concise actionable strings with owner if mentioned).",
+              "You are Wetroo AI Note Taker. Summarize the meeting transcript into strict JSON with keys: summary (string, 2-4 concise sentences), key_points (array of concise strings), decisions (array of concise decision strings made in the meeting), action_items (array of objects: { text: string, owner?: string, due?: string }), topics (array of 3-6 short topic labels), sentiment ({ pos: number, neu: number, neg: number } summing to 100).",
           },
           {
             role: "user",
@@ -151,9 +171,14 @@ async function generateWithOpenAi(
       key_points: Array.isArray(parsed.key_points)
         ? parsed.key_points.map((x: any) => String(x).trim()).filter(Boolean)
         : [],
-      action_items: Array.isArray(parsed.action_items)
-        ? parsed.action_items.map((x: any) => String(x).trim()).filter(Boolean)
+      decisions: Array.isArray(parsed.decisions)
+        ? parsed.decisions.map((x: any) => String(x).trim()).filter(Boolean)
         : [],
+      action_items: normalizeActionItems(parsed.action_items),
+      topics: Array.isArray(parsed.topics)
+        ? parsed.topics.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 8)
+        : [],
+      sentiment: normalizeSentiment(parsed.sentiment),
     };
   } catch {
     return null;
@@ -170,7 +195,8 @@ export async function GET(req: NextRequest) {
     }
 
     const [noteRows]: any = await db.execute(
-      `SELECT meeting_id, is_enabled, summary, key_points_json, action_items_json, full_transcript, updated_at
+      `SELECT meeting_id, is_enabled, summary, key_points_json, decisions_json,
+              action_items_json, topics_json, sentiment_json, full_transcript, updated_at
        FROM meeting_ai_notes
        WHERE meeting_id = ?
        LIMIT 1`,
@@ -178,7 +204,7 @@ export async function GET(req: NextRequest) {
     );
 
     const [transcriptRows]: any = await db.execute(
-      `SELECT id, speaker_name, speaker_user_id, text, spoken_at
+      `SELECT id, speaker_name, speaker_user_id, text, tag, spoken_at
        FROM meeting_transcripts
        WHERE meeting_id = ?
        ORDER BY id ASC
@@ -187,14 +213,11 @@ export async function GET(req: NextRequest) {
     );
 
     const row = noteRows?.[0];
-    let keyPoints: string[] = [];
-    let actionItems: string[] = [];
-    try {
-      if (row?.key_points_json) keyPoints = JSON.parse(row.key_points_json);
-    } catch {}
-    try {
-      if (row?.action_items_json) actionItems = JSON.parse(row.action_items_json);
-    } catch {}
+    const keyPoints = safeJsonParse<string[]>(row?.key_points_json, []);
+    const decisions = safeJsonParse<string[]>(row?.decisions_json, []);
+    const actionItemsStructured = normalizeActionItems(row?.action_items_json);
+    const topics = safeJsonParse<string[]>(row?.topics_json, []);
+    const sentiment = normalizeSentiment(row?.sentiment_json);
 
     return NextResponse.json(
       {
@@ -206,7 +229,11 @@ export async function GET(req: NextRequest) {
           ? {
               summary: row.summary || "",
               key_points: keyPoints,
-              action_items: actionItems,
+              decisions,
+              action_items: actionItemsToStrings(actionItemsStructured),
+              action_items_structured: actionItemsStructured,
+              topics,
+              sentiment,
               full_transcript: row.full_transcript || "",
               updated_at: row.updated_at || null,
             }
@@ -261,10 +288,11 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: "Empty transcript text" }, { status: 400 });
       }
 
+      const autoTag = detectTranscriptTag(text);
       const [insertRes]: any = await db.execute(
-        `INSERT INTO meeting_transcripts (meeting_id, speaker_name, speaker_user_id, text)
-         VALUES (?, ?, ?, ?)`,
-        [mid, speakerName, speakerUserId || null, text]
+        `INSERT INTO meeting_transcripts (meeting_id, speaker_name, speaker_user_id, text, tag)
+         VALUES (?, ?, ?, ?, ?)`,
+        [mid, speakerName, speakerUserId || null, text, autoTag]
       );
 
       const formattedLine = `[${new Date().toISOString().slice(11, 19)}] ${speakerName}: ${text}`;
@@ -329,32 +357,42 @@ export async function POST(req: NextRequest) {
 
       await db.execute(
         `INSERT INTO meeting_ai_notes
-           (meeting_id, account_user_id, is_enabled, summary, key_points_json, action_items_json, full_transcript)
-         VALUES (?, ?, 1, ?, ?, ?, ?)
+           (meeting_id, account_user_id, is_enabled, summary, key_points_json, decisions_json, action_items_json, topics_json, sentiment_json, full_transcript)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            account_user_id = COALESCE(account_user_id, VALUES(account_user_id)),
            summary = VALUES(summary),
            key_points_json = VALUES(key_points_json),
+           decisions_json = VALUES(decisions_json),
            action_items_json = VALUES(action_items_json),
+           topics_json = VALUES(topics_json),
+           sentiment_json = VALUES(sentiment_json),
            full_transcript = VALUES(full_transcript)`,
         [
           mid,
           authUser?.id || null,
           structured.summary,
           JSON.stringify(structured.key_points),
+          JSON.stringify(structured.decisions),
           JSON.stringify(structured.action_items),
+          JSON.stringify(structured.topics),
+          structured.sentiment ? JSON.stringify(structured.sentiment) : null,
           fullTranscript,
         ]
       );
 
       // Also sync formatted summary into meeting_notes for backwards compatibility
+      const actionStrings = actionItemsToStrings(structured.action_items);
       const formattedSummary = [
         `Summary:\n${structured.summary}`,
+        structured.decisions.length
+          ? `\nDecisions:\n- ${structured.decisions.join("\n- ")}`
+          : "",
         structured.key_points.length
           ? `\nKey Points:\n- ${structured.key_points.join("\n- ")}`
           : "",
-        structured.action_items.length
-          ? `\nAction Items:\n- ${structured.action_items.join("\n- ")}`
+        actionStrings.length
+          ? `\nAction Items:\n- ${actionStrings.join("\n- ")}`
           : "",
       ]
         .filter(Boolean)
@@ -371,10 +409,50 @@ export async function POST(req: NextRequest) {
         success: true,
         provider,
         ai_notes: {
-          ...structured,
+          summary: structured.summary,
+          key_points: structured.key_points,
+          decisions: structured.decisions,
+          action_items: actionStrings,
+          action_items_structured: structured.action_items,
+          topics: structured.topics,
+          sentiment: structured.sentiment,
           full_transcript: fullTranscript,
           updated_at: new Date().toISOString(),
         },
+      });
+    }
+
+    // 4. Toggle an action item's done state
+    if (action === "toggle_action_item") {
+      const idx = Number(body.index);
+      const done = Boolean(body.done);
+      if (!Number.isInteger(idx) || idx < 0) {
+        return NextResponse.json({ success: false, error: "Invalid action item index" }, { status: 400 });
+      }
+
+      const [rows]: any = await db.execute(
+        `SELECT action_items_json FROM meeting_ai_notes WHERE meeting_id = ? LIMIT 1`,
+        [mid]
+      );
+      if (!Array.isArray(rows) || rows.length === 0) {
+        return NextResponse.json({ success: false, error: "AI notes not found" }, { status: 404 });
+      }
+
+      const items = normalizeActionItems(rows[0].action_items_json);
+      if (idx >= items.length) {
+        return NextResponse.json({ success: false, error: "Action item out of range" }, { status: 400 });
+      }
+
+      items[idx] = { ...items[idx], done };
+      await db.execute(
+        `UPDATE meeting_ai_notes SET action_items_json = ? WHERE meeting_id = ?`,
+        [JSON.stringify(items), mid]
+      );
+
+      return NextResponse.json({
+        success: true,
+        meeting_id: mid,
+        action_items_structured: items,
       });
     }
 

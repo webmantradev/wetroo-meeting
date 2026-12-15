@@ -242,7 +242,7 @@ export async function POST(req: NextRequest) {
 
       case "end": {
         await db.execute(
-          "UPDATE meetings SET status = 'ended' WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+          "UPDATE meetings SET status = 'ended', ended_at = COALESCE(ended_at, NOW()) WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
           [mid, mid]
         );
         return NextResponse.json({ success: true, status: "ended" });
@@ -267,7 +267,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     await db.execute(
-      "UPDATE meetings SET status = 'ended' WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
+      "UPDATE meetings SET status = 'ended', ended_at = COALESCE(ended_at, NOW()) WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')",
       [mid, mid]
     );
     return NextResponse.json({ success: true, meeting_id: mid, status: "ended" });
