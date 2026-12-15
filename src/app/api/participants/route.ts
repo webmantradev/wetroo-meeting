@@ -77,6 +77,14 @@ export async function POST(req: NextRequest) {
           [mid, userId, name, email, role, isMuted, isCamOff, handRaised]
         );
 
+        // Keep meeting status active whenever the host is present in the room
+        if (role === "host") {
+          await db.execute(
+            "UPDATE meetings SET status = 'active' WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')) AND status <> 'ended'",
+            [mid, mid]
+          );
+        }
+
         return NextResponse.json({ success: true, action: "heartbeat" });
       }
 

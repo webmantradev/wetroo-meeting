@@ -16,19 +16,20 @@ async function findMeetingByMid(mid: string) {
 
 async function isHostCurrentlyInMeeting(meeting: any, mid: string): Promise<boolean> {
   if (!meeting) return false;
-  if (String(meeting.status || "").toLowerCase() === "active") {
-    return true;
-  }
+  // Require an active host heartbeat in participants (or active status with recent host presence)
   const [hostRows]: any = await db.execute(
     `SELECT id FROM participants
      WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', ''))
        AND role = 'host'
        AND status = 'joined'
-       AND last_seen >= NOW() - INTERVAL 60 SECOND
+       AND last_seen >= NOW() - INTERVAL 90 SECOND
      LIMIT 1`,
     [mid, mid]
   );
-  return Array.isArray(hostRows) && hostRows.length > 0;
+  if (Array.isArray(hostRows) && hostRows.length > 0) {
+    return true;
+  }
+  return String(meeting.status || "").toLowerCase() === "active";
 }
 
 /**

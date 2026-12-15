@@ -573,13 +573,13 @@ function JoinLobbyContent() {
             {waitingStatus === "waiting" ? (
               <div
                 style={{
-                  background: "rgba(255, 255, 255, 0.06)",
-                  border: "1px solid rgba(255, 255, 255, 0.14)",
+                  background: "#f8fafd",
+                  border: "1px solid #d3e3fd",
                   borderRadius: 20,
                   padding: "26px 20px 22px",
                   textAlign: "center",
                   marginTop: 10,
-                  boxShadow: "0 8px 28px rgba(0, 0, 0, 0.25)",
+                  boxShadow: "0 4px 18px rgba(15, 23, 42, 0.06)",
                 }}
               >
                 <div
@@ -598,8 +598,8 @@ function JoinLobbyContent() {
                       position: "absolute",
                       inset: 0,
                       borderRadius: "50%",
-                      border: "3px solid rgba(138, 180, 248, 0.25)",
-                      borderTopColor: "#8ab4f8",
+                      border: "3px solid #d3e3fd",
+                      borderTopColor: "#1a73e8",
                       animation: "spin 1s linear infinite",
                     }}
                   />
@@ -609,7 +609,7 @@ function JoinLobbyContent() {
                       height: 48,
                       borderRadius: "50%",
                       background: "linear-gradient(135deg, #1a73e8, #4f46e5)",
-                      color: "#fff",
+                      color: "#ffffff",
                       fontSize: 17,
                       fontWeight: 600,
                       display: "flex",
@@ -624,8 +624,8 @@ function JoinLobbyContent() {
                 <div
                   style={{
                     fontSize: 18,
-                    fontWeight: 500,
-                    color: "#ffffff",
+                    fontWeight: 600,
+                    color: "#1f1f1f",
                     marginBottom: 8,
                     letterSpacing: "-0.01em",
                   }}
@@ -636,13 +636,13 @@ function JoinLobbyContent() {
                 <p
                   style={{
                     fontSize: 13.5,
-                    color: "rgba(255, 255, 255, 0.78)",
+                    color: "#444746",
                     margin: "0 0 14px",
                     lineHeight: 1.5,
                   }}
                 >
                   {hostJoined
-                    ? "You'll join the call when someone lets you in."
+                    ? "You'll join the call when the host lets you in."
                     : "The host hasn't joined yet. You'll be let in once the host starts the meeting and approves your request."}
                 </p>
 
@@ -651,11 +651,11 @@ function JoinLobbyContent() {
                     display: "inline-flex",
                     alignItems: "center",
                     gap: 7,
-                    background: hostJoined ? "rgba(52, 168, 83, 0.16)" : "rgba(251, 188, 4, 0.14)",
-                    border: `1px solid ${hostJoined ? "rgba(52, 168, 83, 0.4)" : "rgba(251, 188, 4, 0.35)"}`,
-                    color: hostJoined ? "#81c995" : "#fde293",
+                    background: hostJoined ? "#e6f4ea" : "#fef7e0",
+                    border: `1px solid ${hostJoined ? "#ceead6" : "#fde293"}`,
+                    color: hostJoined ? "#137333" : "#b06000",
                     fontSize: 12,
-                    fontWeight: 500,
+                    fontWeight: 600,
                     padding: "5px 12px",
                     borderRadius: 9999,
                     marginBottom: 18,
@@ -666,7 +666,7 @@ function JoinLobbyContent() {
                       width: 7,
                       height: 7,
                       borderRadius: "50%",
-                      background: hostJoined ? "#34a853" : "#fbbc04",
+                      background: hostJoined ? "#1e8e3e" : "#f9ab00",
                       display: "inline-block",
                     }}
                   />
@@ -676,7 +676,14 @@ function JoinLobbyContent() {
                 <button
                   type="button"
                   className="btn btn-ghost btn-block"
-                  style={{ borderRadius: 9999, height: 42, fontWeight: 500 }}
+                  style={{
+                    borderRadius: 9999,
+                    height: 42,
+                    fontWeight: 500,
+                    background: "#ffffff",
+                    color: "#1f1f1f",
+                    border: "1px solid #dadce0",
+                  }}
                   onClick={() => setWaitingStatus("idle")}
                 >
                   Cancel
@@ -685,8 +692,8 @@ function JoinLobbyContent() {
             ) : waitingStatus === "denied" ? (
               <div
                 style={{
-                  background: "rgba(255, 255, 255, 0.06)",
-                  border: "1px solid rgba(242, 139, 130, 0.35)",
+                  background: "#fef2f2",
+                  border: "1px solid #fecaca",
                   borderRadius: 20,
                   padding: "24px 20px 20px",
                   textAlign: "center",
@@ -698,28 +705,28 @@ function JoinLobbyContent() {
                     width: 48,
                     height: 48,
                     borderRadius: "50%",
-                    background: "rgba(234, 67, 53, 0.18)",
-                    color: "#f28b82",
+                    background: "#fee2e2",
+                    color: "#dc2626",
                     margin: "0 auto 12px",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontSize: 22,
+                    fontSize: 20,
                     fontWeight: 700,
                   }}
                 >
                   ✕
                 </div>
-                <div style={{ fontSize: 17, fontWeight: 500, color: "#fff", marginBottom: 6 }}>
+                <div style={{ fontSize: 17, fontWeight: 600, color: "#991b1b", marginBottom: 6 }}>
                   You can&apos;t join this video call
                 </div>
-                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.75)", margin: "0 0 18px", lineHeight: 1.5 }}>
+                <p style={{ fontSize: 13, color: "#475569", margin: "0 0 18px", lineHeight: 1.5 }}>
                   The host denied your request to join this meeting.
                 </p>
                 <button
                   type="button"
                   className="btn btn-primary btn-block"
-                  style={{ borderRadius: 9999, height: 42, fontWeight: 500, background: "#1a73e8" }}
+                  style={{ borderRadius: 9999, height: 42, fontWeight: 500, background: "#1a73e8", color: "#fff" }}
                   onClick={() => handleJoin(pendingWithVideoRef.current)}
                 >
                   Ask to join again
