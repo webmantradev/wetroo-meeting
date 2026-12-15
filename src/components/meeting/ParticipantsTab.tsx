@@ -3,11 +3,22 @@
 import React, { useState, useMemo } from "react";
 import { ParticipantUI } from "@/hooks/useLiveKitRoom";
 
+export interface WaitingGuest {
+  request_id: string;
+  guest_name: string;
+  guest_email?: string | null;
+  created_at?: string;
+}
+
 interface ParticipantsTabProps {
   participants: ParticipantUI[];
   isHost: boolean;
   isLocked?: boolean;
   currentUserId: string;
+  waitingRequests?: WaitingGuest[];
+  onAdmitGuest?: (requestId: string) => void;
+  onDenyGuest?: (requestId: string) => void;
+  onAdmitAll?: () => void;
   onToggleCam: (p: ParticipantUI) => void;
   onToggleMic: (p: ParticipantUI) => void;
   onKick: (p: ParticipantUI) => void;
@@ -23,6 +34,10 @@ export function ParticipantsTab({
   isHost,
   isLocked = false,
   currentUserId,
+  waitingRequests = [],
+  onAdmitGuest,
+  onDenyGuest,
+  onAdmitAll,
   onToggleCam,
   onToggleMic,
   onKick,
@@ -100,6 +115,129 @@ export function ParticipantsTab({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+      {/* Waiting Room Requests (Host Only) */}
+      {isHost && waitingRequests.length > 0 && (
+        <div
+          style={{
+            margin: "0 0 10px",
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: "#eef2ff",
+            border: "1px solid #c7d2fe",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 8,
+            }}
+          >
+            <span style={{ fontSize: 12, fontWeight: 700, color: "#3730a3" }}>
+              Waiting to join ({waitingRequests.length})
+            </span>
+            {waitingRequests.length > 1 && onAdmitAll && (
+              <button
+                type="button"
+                onClick={onAdmitAll}
+                style={{
+                  background: "#4f46e5",
+                  color: "#fff",
+                  border: "none",
+                  borderRadius: 6,
+                  padding: "3px 9px",
+                  fontSize: 11,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Admit all
+              </button>
+            )}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            {waitingRequests.map((req) => (
+              <div
+                key={req.request_id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  background: "#fff",
+                  padding: "7px 9px",
+                  borderRadius: 8,
+                  border: "1px solid #e0e7ff",
+                }}
+              >
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: "#0f172a",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {req.guest_name}
+                  </div>
+                  {req.guest_email && (
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: "#64748b",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {req.guest_email}
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => onDenyGuest?.(req.request_id)}
+                    style={{
+                      background: "#f1f5f9",
+                      color: "#475569",
+                      border: "none",
+                      borderRadius: 6,
+                      padding: "4px 8px",
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Deny
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAdmitGuest?.(req.request_id)}
+                    style={{
+                      background: "#16a34a",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: 6,
+                      padding: "4px 9px",
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Admit
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Top Search & Filter Bar */}
       <div className="pp-tools">
         <div className="input-wrap grow">

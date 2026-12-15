@@ -30,6 +30,7 @@ interface UseLiveKitRoomProps {
   mid: string;
   userName: string;
   isHost: boolean;
+  requestId?: string;
   initialMic: boolean;
   initialCam: boolean;
   meetingTitle: string;
@@ -37,12 +38,15 @@ interface UseLiveKitRoomProps {
   onKickSelf: () => void;
   onShowToast: (msg: string) => void;
   onIncomingChatMessage?: (msg: ChatMessageRecord) => void;
+  onRequiresApproval?: () => void;
+  onHostResolved?: (verifiedIsHost: boolean) => void;
 }
 
 export function useLiveKitRoom({
   mid,
   userName,
   isHost,
+  requestId,
   initialMic,
   initialCam,
   meetingTitle,
@@ -50,6 +54,8 @@ export function useLiveKitRoom({
   onKickSelf,
   onShowToast,
   onIncomingChatMessage,
+  onRequiresApproval,
+  onHostResolved,
 }: UseLiveKitRoomProps) {
   const roomRef = useRef<Room | null>(null);
   const [roomState, setRoomState] = useState<"connecting" | "connected" | "disconnected">("connecting");
@@ -105,6 +111,10 @@ export function useLiveKitRoom({
   onShowToastRef.current = onShowToast;
   const onIncomingChatMessageRef = useRef(onIncomingChatMessage);
   onIncomingChatMessageRef.current = onIncomingChatMessage;
+  const onRequiresApprovalRef = useRef(onRequiresApproval);
+  onRequiresApprovalRef.current = onRequiresApproval;
+  const onHostResolvedRef = useRef(onHostResolved);
+  onHostResolvedRef.current = onHostResolved;
 
   const registerWhiteboardListener = useCallback((cb: (action: WhiteboardAction) => void) => {
     whiteboardListenersRef.current.push(cb);
@@ -198,16 +208,32 @@ export function useLiveKitRoom({
 
     const connectToRoom = async () => {
       try {
-        const tokenRes = await fetch(
-          `/api/token?room=${encodeURIComponent(mid)}&username=${encodeURIComponent(userName)}&isHost=${isHost}&title=${encodeURIComponent(meetingTitle)}`
-        );
+        const tokenParams = new URLSearchParams({
+          room: mid,
+          username: userName,
+          isHost: String(isHost),
+          title: meetingTitle,
+        });
+        if (requestId) {
+          tokenParams.set("requestId", requestId);
+        }
+        const tokenRes = await fetch(`/api/token?${tokenParams.toString()}`);
         const tokenData = await tokenRes.json();
 
         if (isCancelled) return;
+        if (tokenData.requiresApproval) {
+          setRoomState("disconnected");
+          onRequiresApprovalRef.current?.();
+          return;
+        }
         if (!tokenData.success || !tokenData.token) {
           onShowToastRef.current(`Failed to join: ${tokenData.error || "Access denied"}`);
           setRoomState("disconnected");
           return;
+        }
+
+        if (typeof tokenData.isHost === "boolean") {
+          onHostResolvedRef.current?.(tokenData.isHost);
         }
 
         setIsLocked(Boolean(tokenData.meeting?.is_locked));

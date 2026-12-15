@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
-import { getAuthenticatedUser } from "@/lib/auth";
+import { getAuthenticatedUser, isUserHostForMeeting } from "@/lib/auth";
 import { generateMeetingId, normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -101,18 +101,26 @@ export async function GET(req: NextRequest) {
     }
 
     const [cntRows]: any = await db.execute(
-      `SELECT COUNT(*) as active_count FROM participants
+      `SELECT COUNT(*) as active_count,
+              SUM(CASE WHEN role = 'host' THEN 1 ELSE 0 END) as host_count
+       FROM participants
        WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', ''))
          AND status = 'joined' AND last_seen >= NOW() - INTERVAL 45 SECOND`,
       [mid, mid]
     );
     const activeCount = Number(cntRows[0]?.active_count || 0);
+    const hostPresentCount = Number(cntRows[0]?.host_count || 0);
+    const hostJoined = String(meeting.status || "").toLowerCase() === "active" || hostPresentCount > 0;
+    const authUser = await getAuthenticatedUser(req).catch(() => null);
+    const callerIsHost = isUserHostForMeeting(meeting, authUser, req.nextUrl.searchParams.get("role"));
 
     return NextResponse.json({
       success: true,
       exists: true,
       meeting,
       active_count: activeCount,
+      host_joined: hostJoined,
+      is_host: callerIsHost,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

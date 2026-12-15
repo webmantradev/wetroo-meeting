@@ -15,7 +15,7 @@ import { ControlDock } from "@/components/meeting/ControlDock";
 import { BottomLeftBar } from "@/components/meeting/BottomLeftBar";
 import { MeetingReadyCard } from "@/components/meeting/MeetingReadyCard";
 import { SidePanel } from "@/components/meeting/SidePanel";
-import { ParticipantsTab } from "@/components/meeting/ParticipantsTab";
+import { ParticipantsTab, WaitingGuest } from "@/components/meeting/ParticipantsTab";
 import { ChatTab } from "@/components/meeting/ChatTab";
 import { NotesTab } from "@/components/meeting/NotesTab";
 import { PollsTab } from "@/components/meeting/PollsTab";
@@ -34,8 +34,18 @@ function MeetingRoomContent() {
 
   const initialName = searchParams.get("name") || "You";
   const initialEmail = searchParams.get("email") || "";
-  const role = searchParams.get("role") || "host";
-  const isHost = role === "host" || role === "admin";
+  const role = searchParams.get("role") || "guest";
+  const [isHost, setIsHost] = useState(role === "host" || role === "admin");
+  const urlRequestId = searchParams.get("requestId") || "";
+  const [requestId] = useState(() => {
+    if (urlRequestId) return urlRequestId;
+    if (typeof window !== "undefined") {
+      return sessionStorage.getItem(`wetroo_req_${normalizeMeetingId(rawMid)}`) || "";
+    }
+    return "";
+  });
+  const [waitingRequests, setWaitingRequests] = useState<WaitingGuest[]>([]);
+  const seenWaitingIdsRef = useRef<Set<string>>(new Set());
   const initialTitle = searchParams.get("title") || "Sales meeting";
   const isInstant = searchParams.get("instant") === "1";
   const initialMic = searchParams.get("mic") !== "0";
@@ -155,6 +165,7 @@ function MeetingRoomContent() {
     mid,
     userName: initialName,
     isHost,
+    requestId: requestId || undefined,
     initialMic,
     initialCam,
     meetingTitle: initialTitle,
@@ -162,7 +173,119 @@ function MeetingRoomContent() {
     onKickSelf: handleKickSelf,
     onShowToast: showToast,
     onIncomingChatMessage: handleIncomingChatMessage,
+    onRequiresApproval: () => {
+      router.replace(`/join?mid=${encodeURIComponent(mid)}`);
+    },
+    onHostResolved: (verifiedIsHost) => {
+      setIsHost(verifiedIsHost);
+    },
   });
+
+  // Soft WebAudio chime when a new guest enters the waiting room
+  const playWaitingChime = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(660, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } catch {}
+  }, []);
+
+  // Poll pending waiting-room requests while host is in the meeting
+  useEffect(() => {
+    if (!isHost || hasLeftMeeting) {
+      setWaitingRequests([]);
+      return;
+    }
+    let cancelled = false;
+    const fetchWaiting = () => {
+      fetch(`/api/waiting-room?mid=${encodeURIComponent(mid)}&mode=host`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (cancelled || !data?.success || !Array.isArray(data.pendingRequests)) return;
+          const list: WaitingGuest[] = data.pendingRequests;
+          let hasBrandNew = false;
+          list.forEach((r) => {
+            if (!seenWaitingIdsRef.current.has(r.request_id)) {
+              seenWaitingIdsRef.current.add(r.request_id);
+              hasBrandNew = true;
+            }
+          });
+          if (hasBrandNew) {
+            playWaitingChime();
+          }
+          setWaitingRequests(list);
+        })
+        .catch(() => {});
+    };
+
+    fetchWaiting();
+    const interval = setInterval(fetchWaiting, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isHost, hasLeftMeeting, mid, playWaitingChime]);
+
+  const handleAdmitGuest = useCallback(
+    async (reqId: string) => {
+      const guest = waitingRequests.find((r) => r.request_id === reqId);
+      setWaitingRequests((prev) => prev.filter((r) => r.request_id !== reqId));
+      try {
+        await fetch("/api/waiting-room", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "admit", mid, requestId: reqId }),
+        });
+        showToast(guest ? `Admitted ${guest.guest_name}` : "Participant admitted");
+      } catch {
+        showToast("Failed to admit participant");
+      }
+    },
+    [mid, waitingRequests, showToast]
+  );
+
+  const handleDenyGuest = useCallback(
+    async (reqId: string) => {
+      const guest = waitingRequests.find((r) => r.request_id === reqId);
+      setWaitingRequests((prev) => prev.filter((r) => r.request_id !== reqId));
+      try {
+        await fetch("/api/waiting-room", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "deny", mid, requestId: reqId }),
+        });
+        showToast(guest ? `Declined ${guest.guest_name}` : "Request declined");
+      } catch {
+        showToast("Failed to decline request");
+      }
+    },
+    [mid, waitingRequests, showToast]
+  );
+
+  const handleAdmitAll = useCallback(async () => {
+    setWaitingRequests([]);
+    try {
+      await fetch("/api/waiting-room", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "admit_all", mid }),
+      });
+      showToast("Admitted all waiting participants");
+    } catch {
+      showToast("Failed to admit all participants");
+    }
+  }, [mid, showToast]);
 
   // Real Meeting Recorder + Google Drive integration (manual start, never auto-starts)
   const recorder = useMeetingRecorder({
@@ -610,6 +733,10 @@ function MeetingRoomContent() {
                 isHost={isHost}
                 isLocked={isLocked}
                 currentUserId={roomRef.current?.localParticipant.identity || "user_me"}
+                waitingRequests={waitingRequests}
+                onAdmitGuest={handleAdmitGuest}
+                onDenyGuest={handleDenyGuest}
+                onAdmitAll={handleAdmitAll}
                 onToggleCam={handleToggleParticipantCam}
                 onToggleMic={handleToggleParticipantMic}
                 onKick={handleKickParticipant}
@@ -744,6 +871,121 @@ function MeetingRoomContent() {
               )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Floating Waiting Room Admit/Deny Notification for Host */}
+      {isHost && waitingRequests.length > 0 && (
+        <div
+          style={{
+            position: "fixed",
+            bottom: "92px",
+            right: "20px",
+            width: "min(360px, calc(100vw - 32px))",
+            background: "#ffffff",
+            color: "#0f172a",
+            borderRadius: "14px",
+            padding: "14px 16px",
+            boxShadow: "0 12px 32px rgba(15, 23, 42, 0.28)",
+            border: "1px solid #e2e8f0",
+            zIndex: 9998,
+          }}
+        >
+          {waitingRequests.length === 1 ? (
+            <>
+              <div style={{ fontSize: "13.5px", fontWeight: 700, marginBottom: "4px" }}>
+                Someone wants to join this call
+              </div>
+              <div style={{ fontSize: "13px", color: "#475569", marginBottom: "12px" }}>
+                <strong>{waitingRequests[0].guest_name}</strong>
+                {waitingRequests[0].guest_email ? ` (${waitingRequests[0].guest_email})` : ""} is waiting in the lobby.
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => handleDenyGuest(waitingRequests[0].request_id)}
+                  style={{
+                    background: "#f1f5f9",
+                    color: "#334155",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "7px 14px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Deny
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdmitGuest(waitingRequests[0].request_id)}
+                  style={{
+                    background: "#16a34a",
+                    color: "#ffffff",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "7px 16px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Admit
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div style={{ fontSize: "13.5px", fontWeight: 700, marginBottom: "4px" }}>
+                {waitingRequests.length} people want to join this call
+              </div>
+              <div style={{ fontSize: "12.5px", color: "#475569", marginBottom: "12px" }}>
+                {waitingRequests
+                  .slice(0, 2)
+                  .map((r) => r.guest_name)
+                  .join(", ")}
+                {waitingRequests.length > 2 ? ` +${waitingRequests.length - 2} more` : ""}
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPanelOpen(true);
+                    setActiveTab("people");
+                  }}
+                  style={{
+                    background: "#f1f5f9",
+                    color: "#334155",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "7px 14px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  View all
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAdmitAll}
+                  style={{
+                    background: "#16a34a",
+                    color: "#ffffff",
+                    border: "none",
+                    borderRadius: "8px",
+                    padding: "7px 16px",
+                    fontSize: "12.5px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Admit all
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 

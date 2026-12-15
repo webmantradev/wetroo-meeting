@@ -227,3 +227,36 @@ export function getSessionCookieOptions() {
     maxAge: SESSION_TTL_SECONDS,
   };
 }
+
+/**
+ * Determine server-side whether the caller is the Host for a given meeting record.
+ * Prevents guests from spoofing ?role=host while allowing the authenticated creator
+ * (or account owner) to join at any time without needing ?role=host in the URL.
+ */
+export function isUserHostForMeeting(
+  meeting: { account_user_id?: any; host_user_id?: any } | null | undefined,
+  authUser: AuthUser | null | undefined,
+  roleParam?: string | null
+): boolean {
+  if (!meeting) {
+    return ["true", "1", "host", "admin"].includes(String(roleParam || "").toLowerCase());
+  }
+
+  const accId = Number(meeting.account_user_id || 0);
+  const hostUidStr = String(meeting.host_user_id || "").trim();
+
+  // If the meeting belongs to a Wetroo account/user, verify against authenticated session
+  if (accId > 0 || (hostUidStr !== "" && /^\d+$/.test(hostUidStr))) {
+    if (!authUser) return false;
+    if (accId > 0 && (authUser.id === accId || authUser.accountOwnerId === accId)) {
+      return true;
+    }
+    if (hostUidStr !== "" && (String(authUser.id) === hostUidStr || String(authUser.accountOwnerId) === hostUidStr)) {
+      return true;
+    }
+    return false;
+  }
+
+  // Legacy/unowned room fallback
+  return ["true", "1", "host", "admin"].includes(String(roleParam || "").toLowerCase());
+}

@@ -6,7 +6,7 @@ declare global {
   var meetingSchemaVersion: number | undefined;
 }
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -317,6 +317,22 @@ export async function ensureDatabaseSchema() {
         // Column already exists
       }
     }
+
+    // 18. Waiting Room / Host Approval Join Requests (v6)
+    await db.execute(`
+      CREATE TABLE IF NOT EXISTS \`meeting_join_requests\` (
+        \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+        \`meeting_id\` VARCHAR(32) NOT NULL,
+        \`request_id\` VARCHAR(64) NOT NULL UNIQUE,
+        \`guest_name\` VARCHAR(150) NOT NULL,
+        \`guest_email\` VARCHAR(255) DEFAULT NULL,
+        \`status\` ENUM('waiting', 'approved', 'denied') DEFAULT 'waiting',
+        \`approved_by\` VARCHAR(100) DEFAULT NULL,
+        \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+        \`updated_at\` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX \`idx_mjr_mid_status\` (\`meeting_id\`, \`status\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
     } catch (err) {
       global.meetingSchemaReady = undefined;
       console.warn("Schema initialization check notice:", err);

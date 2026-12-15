@@ -10,9 +10,17 @@ function JoinLobbyContent() {
   const searchParams = useSearchParams();
 
   const rawMid = searchParams.get("mid") || "";
-  const role = searchParams.get("role") || "guest";
-  const isHost = role === "host" || role === "admin";
+  const roleParam = searchParams.get("role") || "";
+  const [isHost, setIsHost] = useState(roleParam === "host" || roleParam === "admin");
+  const [hostJoined, setHostJoined] = useState(false);
+  const [isCheckingMeeting, setIsCheckingMeeting] = useState(true);
   const [mid] = useState(() => normalizeMeetingId(rawMid) || generateMeetingId());
+
+  // Waiting room state for guests
+  const [waitingStatus, setWaitingStatus] = useState<"idle" | "requesting" | "waiting" | "denied" | "error">("idle");
+  const [waitingError, setWaitingError] = useState<string | null>(null);
+  const [joinRequestId, setJoinRequestId] = useState<string | null>(null);
+  const pendingWithVideoRef = useRef(true);
 
   const [title, setTitle] = useState("Sales meeting");
   const [hostName, setHostName] = useState("Meeting Host");
@@ -49,26 +57,41 @@ function JoinLobbyContent() {
     fetch("/api/auth/me", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
-        if (data?.authenticated && data?.user?.email) {
-          setParticipantEmail((prev) => prev || String(data.user.email));
+        if (data?.authenticated && data?.user) {
+          if (data.user.email) {
+            setParticipantEmail((prev) => prev || String(data.user.email));
+          }
+          if (data.user.fullname) {
+            setDisplayName((prev) => prev || String(data.user.fullname));
+          }
         }
       })
       .catch(() => {});
   }, []);
 
-  // Fetch meeting details
+  // Fetch meeting details + server-verified host status
   useEffect(() => {
     if (!mid) return;
-    fetch(`/api/meetings?mid=${mid}`)
+    setIsCheckingMeeting(true);
+    const q = new URLSearchParams({ mid });
+    if (roleParam) q.set("role", roleParam);
+    fetch(`/api/meetings?${q.toString()}`, { cache: "no-store" })
       .then((res) => res.json())
       .then((res) => {
         if (res.success && res.meeting) {
           setTitle(res.meeting.title || "Sales meeting");
           setHostName(res.meeting.host_name || "Meeting Host");
+          if (typeof res.is_host === "boolean") {
+            setIsHost(res.is_host);
+          }
+          if (typeof res.host_joined === "boolean") {
+            setHostJoined(res.host_joined);
+          }
         }
       })
-      .catch(() => {});
-  }, [mid]);
+      .catch(() => {})
+      .finally(() => setIsCheckingMeeting(false));
+  }, [mid, roleParam]);
 
   // Load saved name
   useEffect(() => {
@@ -175,30 +198,142 @@ function JoinLobbyContent() {
     }
     setNameError(false);
 
+    const enterMeetingRoom = (withVideoFlag: boolean, approvedRequestId?: string) => {
+      const trimmedEmail = participantEmail.trim();
+      if (typeof window !== "undefined") {
+        localStorage.setItem("wetroo_name", name);
+        if (trimmedEmail) localStorage.setItem("wetroo_email", trimmedEmail);
+        sessionStorage.removeItem(`wetroo_left_${mid}`);
+      }
+
+      // Stop preview stream before opening LiveKit room
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+
+      const q = new URLSearchParams({
+        name,
+        title,
+        role: isHost ? "host" : "guest",
+        mic: micOn && !optMute ? "1" : "0",
+        cam: withVideoFlag && camOn && !optCam ? "1" : "0",
+        ...(trimmedEmail ? { email: trimmedEmail } : {}),
+        ...(approvedRequestId ? { requestId: approvedRequestId } : {}),
+      });
+
+      router.push(`/meeting/${mid}?${q.toString()}`);
+    };
+
+    // Host can join at any time immediately
+    if (isHost) {
+      enterMeetingRoom(withVideo);
+      return;
+    }
+
+    // Guest must request approval & wait until host joins and admits them
+    pendingWithVideoRef.current = withVideo;
+    setWaitingError(null);
+    setWaitingStatus("requesting");
+
     const email = participantEmail.trim();
     if (typeof window !== "undefined") {
       localStorage.setItem("wetroo_name", name);
       if (email) localStorage.setItem("wetroo_email", email);
-      sessionStorage.removeItem(`wetroo_left_${mid}`);
     }
 
-    // Stop preview stream before opening LiveKit room
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
+    const storedReqKey = `wetroo_req_${mid}`;
+    const existingReqId =
+      joinRequestId || (typeof window !== "undefined" ? sessionStorage.getItem(storedReqKey) : null) || undefined;
 
-    const q = new URLSearchParams({
-      name,
-      title,
-      role: isHost ? "host" : "guest",
-      mic: micOn && !optMute ? "1" : "0",
-      cam: withVideo && camOn && !optCam ? "1" : "0",
-      ...(email ? { email } : {}),
-    });
-
-    router.push(`/meeting/${mid}?${q.toString()}`);
+    fetch("/api/waiting-room", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "request",
+        mid,
+        name,
+        email,
+        requestId: existingReqId,
+      }),
+    })
+      .then((res) => res.json().then((body) => ({ ok: res.ok, body })))
+      .then(({ ok, body }) => {
+        if (!ok || !body?.success) {
+          setWaitingStatus("error");
+          setWaitingError(body?.error || "Unable to send join request. Please try again.");
+          return;
+        }
+        const reqId = String(body.requestId || "");
+        setJoinRequestId(reqId);
+        if (typeof window !== "undefined" && reqId) {
+          sessionStorage.setItem(storedReqKey, reqId);
+        }
+        if (typeof body.hostJoined === "boolean") {
+          setHostJoined(body.hostJoined);
+        }
+        if (body.status === "approved") {
+          enterMeetingRoom(withVideo, reqId);
+        } else {
+          setWaitingStatus("waiting");
+        }
+      })
+      .catch(() => {
+        setWaitingStatus("error");
+        setWaitingError("Network error while asking to join. Please try again.");
+      });
   };
+
+  // Poll waiting-room status while guest is waiting for host approval
+  useEffect(() => {
+    if (waitingStatus !== "waiting" || !joinRequestId || isHost) return;
+    let cancelled = false;
+
+    const poll = () => {
+      fetch(
+        `/api/waiting-room?mid=${encodeURIComponent(mid)}&requestId=${encodeURIComponent(joinRequestId)}`,
+        { cache: "no-store" }
+      )
+        .then((res) => res.json())
+        .then((data) => {
+          if (cancelled || !data?.success) return;
+          if (typeof data.hostJoined === "boolean") {
+            setHostJoined(data.hostJoined);
+          }
+          if (data.status === "approved") {
+            // Stop preview stream before opening LiveKit room
+            if (streamRef.current) {
+              streamRef.current.getTracks().forEach((t) => t.stop());
+              streamRef.current = null;
+            }
+            const name = displayName.trim();
+            const email = participantEmail.trim();
+            if (typeof window !== "undefined") {
+              sessionStorage.removeItem(`wetroo_left_${mid}`);
+            }
+            const q = new URLSearchParams({
+              name,
+              title,
+              role: "guest",
+              mic: micOn && !optMute ? "1" : "0",
+              cam: pendingWithVideoRef.current && camOn && !optCam ? "1" : "0",
+              requestId: joinRequestId,
+              ...(email ? { email } : {}),
+            });
+            router.push(`/meeting/${mid}?${q.toString()}`);
+          } else if (data.status === "denied") {
+            setWaitingStatus("denied");
+          }
+        })
+        .catch(() => {});
+    };
+
+    const interval = setInterval(poll, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [waitingStatus, joinRequestId, isHost, mid, displayName, participantEmail, title, micOn, optMute, camOn, optCam, router]);
 
   const fMid = formatMeetingId(mid);
   const initials = getInitials(displayName || "You");
@@ -435,21 +570,110 @@ function JoinLobbyContent() {
               </label>
             </div>
 
-            <button
-              type="button"
-              className="btn btn-primary btn-block btn-lg"
-              onClick={() => handleJoin(true)}
-            >
-              {isHost ? "Start meeting" : "Join now"}
-            </button>
+            {waitingStatus === "waiting" ? (
+              <div
+                style={{
+                  background: "rgba(79, 70, 229, 0.14)",
+                  border: "1px solid rgba(129, 140, 248, 0.45)",
+                  borderRadius: 12,
+                  padding: "18px 16px",
+                  textAlign: "center",
+                  marginTop: 8,
+                }}
+              >
+                <div
+                  style={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: "50%",
+                    margin: "0 auto 12px",
+                    border: "3px solid rgba(129, 140, 248, 0.3)",
+                    borderTopColor: "#818cf8",
+                    animation: "spin 0.9s linear infinite",
+                  }}
+                />
+                <div style={{ fontSize: 15, fontWeight: 600, color: "#fff", marginBottom: 6 }}>
+                  {hostJoined ? "Asking to be let in…" : "Waiting for the host to join…"}
+                </div>
+                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.75)", margin: "0 0 14px", lineHeight: 1.45 }}>
+                  {hostJoined
+                    ? "You'll join the call automatically as soon as the host approves your request."
+                    : "The host hasn't started this meeting yet. You'll be admitted once the host joins and approves your request."}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-block"
+                  onClick={() => setWaitingStatus("idle")}
+                >
+                  Cancel request
+                </button>
+              </div>
+            ) : waitingStatus === "denied" ? (
+              <div
+                style={{
+                  background: "rgba(239, 68, 68, 0.14)",
+                  border: "1px solid rgba(248, 113, 113, 0.45)",
+                  borderRadius: 12,
+                  padding: "18px 16px",
+                  textAlign: "center",
+                  marginTop: 8,
+                }}
+              >
+                <div style={{ fontSize: 15, fontWeight: 600, color: "#fecaca", marginBottom: 6 }}>
+                  Entry declined by host
+                </div>
+                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.78)", margin: "0 0 14px", lineHeight: 1.45 }}>
+                  The host declined your request to join this meeting.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-block"
+                  onClick={() => handleJoin(pendingWithVideoRef.current)}
+                >
+                  Ask to join again
+                </button>
+              </div>
+            ) : (
+              <>
+                {waitingError && (
+                  <div
+                    style={{
+                      background: "rgba(239, 68, 68, 0.14)",
+                      border: "1px solid rgba(248, 113, 113, 0.4)",
+                      color: "#fecaca",
+                      borderRadius: 8,
+                      padding: "8px 12px",
+                      fontSize: 12.5,
+                      marginBottom: 10,
+                    }}
+                  >
+                    {waitingError}
+                  </div>
+                )}
 
-            <button
-              type="button"
-              className="btn btn-ghost btn-block"
-              onClick={() => handleJoin(false)}
-            >
-              {isHost ? "Start without video" : "Join without video"}
-            </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-block btn-lg"
+                  disabled={isCheckingMeeting || waitingStatus === "requesting"}
+                  onClick={() => handleJoin(true)}
+                >
+                  {waitingStatus === "requesting"
+                    ? "Sending request…"
+                    : isHost
+                    ? "Start meeting"
+                    : "Ask to join"}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-block"
+                  disabled={isCheckingMeeting || waitingStatus === "requesting"}
+                  onClick={() => handleJoin(false)}
+                >
+                  {isHost ? "Start without video" : "Ask to join without video"}
+                </button>
+              </>
+            )}
 
             <Link className="p-back" href="/">
               <svg className="ic ic-xs">
