@@ -573,61 +573,153 @@ function JoinLobbyContent() {
             {waitingStatus === "waiting" ? (
               <div
                 style={{
-                  background: "rgba(79, 70, 229, 0.14)",
-                  border: "1px solid rgba(129, 140, 248, 0.45)",
-                  borderRadius: 12,
-                  padding: "18px 16px",
+                  background: "rgba(255, 255, 255, 0.06)",
+                  border: "1px solid rgba(255, 255, 255, 0.14)",
+                  borderRadius: 20,
+                  padding: "26px 20px 22px",
                   textAlign: "center",
-                  marginTop: 8,
+                  marginTop: 10,
+                  boxShadow: "0 8px 28px rgba(0, 0, 0, 0.25)",
                 }}
               >
                 <div
                   style={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: "50%",
-                    margin: "0 auto 12px",
-                    border: "3px solid rgba(129, 140, 248, 0.3)",
-                    borderTopColor: "#818cf8",
-                    animation: "spin 0.9s linear infinite",
+                    position: "relative",
+                    width: 64,
+                    height: 64,
+                    margin: "0 auto 16px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
-                />
-                <div style={{ fontSize: 15, fontWeight: 600, color: "#fff", marginBottom: 6 }}>
-                  {hostJoined ? "Asking to be let in…" : "Waiting for the host to join…"}
+                >
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      borderRadius: "50%",
+                      border: "3px solid rgba(138, 180, 248, 0.25)",
+                      borderTopColor: "#8ab4f8",
+                      animation: "spin 1s linear infinite",
+                    }}
+                  />
+                  <div
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: "50%",
+                      background: "linear-gradient(135deg, #1a73e8, #4f46e5)",
+                      color: "#fff",
+                      fontSize: 17,
+                      fontWeight: 600,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {initials}
+                  </div>
                 </div>
-                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.75)", margin: "0 0 14px", lineHeight: 1.45 }}>
+
+                <div
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 500,
+                    color: "#ffffff",
+                    marginBottom: 8,
+                    letterSpacing: "-0.01em",
+                  }}
+                >
+                  {hostJoined ? "Asking to be let in…" : "Waiting for the host…"}
+                </div>
+
+                <p
+                  style={{
+                    fontSize: 13.5,
+                    color: "rgba(255, 255, 255, 0.78)",
+                    margin: "0 0 14px",
+                    lineHeight: 1.5,
+                  }}
+                >
                   {hostJoined
-                    ? "You'll join the call automatically as soon as the host approves your request."
-                    : "The host hasn't started this meeting yet. You'll be admitted once the host joins and approves your request."}
+                    ? "You'll join the call when someone lets you in."
+                    : "The host hasn't joined yet. You'll be let in once the host starts the meeting and approves your request."}
                 </p>
+
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 7,
+                    background: hostJoined ? "rgba(52, 168, 83, 0.16)" : "rgba(251, 188, 4, 0.14)",
+                    border: `1px solid ${hostJoined ? "rgba(52, 168, 83, 0.4)" : "rgba(251, 188, 4, 0.35)"}`,
+                    color: hostJoined ? "#81c995" : "#fde293",
+                    fontSize: 12,
+                    fontWeight: 500,
+                    padding: "5px 12px",
+                    borderRadius: 9999,
+                    marginBottom: 18,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 7,
+                      height: 7,
+                      borderRadius: "50%",
+                      background: hostJoined ? "#34a853" : "#fbbc04",
+                      display: "inline-block",
+                    }}
+                  />
+                  {hostJoined ? "Host is in the call" : "Host not in call yet"}
+                </div>
+
                 <button
                   type="button"
                   className="btn btn-ghost btn-block"
+                  style={{ borderRadius: 9999, height: 42, fontWeight: 500 }}
                   onClick={() => setWaitingStatus("idle")}
                 >
-                  Cancel request
+                  Cancel
                 </button>
               </div>
             ) : waitingStatus === "denied" ? (
               <div
                 style={{
-                  background: "rgba(239, 68, 68, 0.14)",
-                  border: "1px solid rgba(248, 113, 113, 0.45)",
-                  borderRadius: 12,
-                  padding: "18px 16px",
+                  background: "rgba(255, 255, 255, 0.06)",
+                  border: "1px solid rgba(242, 139, 130, 0.35)",
+                  borderRadius: 20,
+                  padding: "24px 20px 20px",
                   textAlign: "center",
-                  marginTop: 8,
+                  marginTop: 10,
                 }}
               >
-                <div style={{ fontSize: 15, fontWeight: 600, color: "#fecaca", marginBottom: 6 }}>
-                  Entry declined by host
+                <div
+                  style={{
+                    width: 48,
+                    height: 48,
+                    borderRadius: "50%",
+                    background: "rgba(234, 67, 53, 0.18)",
+                    color: "#f28b82",
+                    margin: "0 auto 12px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontSize: 22,
+                    fontWeight: 700,
+                  }}
+                >
+                  ✕
                 </div>
-                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.78)", margin: "0 0 14px", lineHeight: 1.45 }}>
-                  The host declined your request to join this meeting.
+                <div style={{ fontSize: 17, fontWeight: 500, color: "#fff", marginBottom: 6 }}>
+                  You can&apos;t join this video call
+                </div>
+                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.75)", margin: "0 0 18px", lineHeight: 1.5 }}>
+                  The host denied your request to join this meeting.
                 </p>
                 <button
                   type="button"
                   className="btn btn-primary btn-block"
+                  style={{ borderRadius: 9999, height: 42, fontWeight: 500, background: "#1a73e8" }}
                   onClick={() => handleJoin(pendingWithVideoRef.current)}
                 >
                   Ask to join again
@@ -638,13 +730,13 @@ function JoinLobbyContent() {
                 {waitingError && (
                   <div
                     style={{
-                      background: "rgba(239, 68, 68, 0.14)",
-                      border: "1px solid rgba(248, 113, 113, 0.4)",
-                      color: "#fecaca",
-                      borderRadius: 8,
-                      padding: "8px 12px",
+                      background: "rgba(234, 67, 53, 0.14)",
+                      border: "1px solid rgba(242, 139, 130, 0.4)",
+                      color: "#f28b82",
+                      borderRadius: 10,
+                      padding: "9px 12px",
                       fontSize: 12.5,
-                      marginBottom: 10,
+                      marginBottom: 12,
                     }}
                   >
                     {waitingError}
@@ -654,23 +746,33 @@ function JoinLobbyContent() {
                 <button
                   type="button"
                   className="btn btn-primary btn-block btn-lg"
+                  style={{
+                    borderRadius: 9999,
+                    background: "#1a73e8",
+                    borderColor: "#1a73e8",
+                    fontWeight: 500,
+                    height: 46,
+                    fontSize: 15,
+                    boxShadow: "0 2px 10px rgba(26, 115, 232, 0.35)",
+                  }}
                   disabled={isCheckingMeeting || waitingStatus === "requesting"}
                   onClick={() => handleJoin(true)}
                 >
                   {waitingStatus === "requesting"
-                    ? "Sending request…"
+                    ? "Asking to join…"
                     : isHost
-                    ? "Start meeting"
+                    ? "Join now"
                     : "Ask to join"}
                 </button>
 
                 <button
                   type="button"
                   className="btn btn-ghost btn-block"
+                  style={{ borderRadius: 9999, height: 42, fontWeight: 500 }}
                   disabled={isCheckingMeeting || waitingStatus === "requesting"}
                   onClick={() => handleJoin(false)}
                 >
-                  {isHost ? "Start without video" : "Ask to join without video"}
+                  {isHost ? "Join without video" : "Ask to join without video"}
                 </button>
               </>
             )}

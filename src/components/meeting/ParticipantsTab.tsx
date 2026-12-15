@@ -115,15 +115,15 @@ export function ParticipantsTab({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      {/* Waiting Room Requests (Host Only) */}
+      {/* Waiting Room Requests (Host Only — Google Meet Style) */}
       {isHost && waitingRequests.length > 0 && (
         <div
           style={{
-            margin: "0 0 10px",
-            padding: "10px 12px",
-            borderRadius: 10,
-            background: "#eef2ff",
-            border: "1px solid #c7d2fe",
+            margin: "0 0 12px",
+            padding: "12px",
+            borderRadius: 14,
+            background: "#f8fafd",
+            border: "1px solid #d3e3fd",
           }}
         >
           <div
@@ -131,23 +131,50 @@ export function ParticipantsTab({
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              marginBottom: 8,
+              marginBottom: 10,
             }}
           >
-            <span style={{ fontSize: 12, fontWeight: 700, color: "#3730a3" }}>
-              Waiting to join ({waitingRequests.length})
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: "0.04em",
+                  textTransform: "uppercase",
+                  color: "#444746",
+                }}
+              >
+                Waiting to be admitted
+              </span>
+              <span
+                style={{
+                  background: "#0b57d0",
+                  color: "#fff",
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  minWidth: 18,
+                  height: 18,
+                  padding: "0 5px",
+                  borderRadius: 9999,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {waitingRequests.length}
+              </span>
+            </div>
             {waitingRequests.length > 1 && onAdmitAll && (
               <button
                 type="button"
                 onClick={onAdmitAll}
                 style={{
-                  background: "#4f46e5",
-                  color: "#fff",
+                  background: "transparent",
+                  color: "#0b57d0",
                   border: "none",
-                  borderRadius: 6,
-                  padding: "3px 9px",
-                  fontSize: 11,
+                  borderRadius: 9999,
+                  padding: "4px 10px",
+                  fontSize: 12,
                   fontWeight: 600,
                   cursor: "pointer",
                 }}
@@ -156,84 +183,112 @@ export function ParticipantsTab({
               </button>
             )}
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {waitingRequests.map((req) => (
-              <div
-                key={req.request_id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  background: "#fff",
-                  padding: "7px 9px",
-                  borderRadius: 8,
-                  border: "1px solid #e0e7ff",
-                }}
-              >
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      color: "#0f172a",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {req.guest_name}
-                  </div>
-                  {req.guest_email && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {waitingRequests.map((req) => {
+              const initials = (req.guest_name || "G")
+                .trim()
+                .split(/\s+/)
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join("")
+                .toUpperCase();
+              return (
+                <div
+                  key={req.request_id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    background: "#ffffff",
+                    padding: "8px 10px",
+                    borderRadius: 12,
+                    border: "1px solid #e3e3e3",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0, flex: 1 }}>
                     <div
                       style={{
-                        fontSize: 11,
-                        color: "#64748b",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
+                        width: 32,
+                        height: 32,
+                        borderRadius: "50%",
+                        background: "#1a73e8",
+                        color: "#fff",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
                       }}
                     >
-                      {req.guest_email}
+                      {initials}
                     </div>
-                  )}
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 13,
+                          fontWeight: 500,
+                          color: "#1f1f1f",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {req.guest_name}
+                      </div>
+                      {req.guest_email && (
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: "#5f6368",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {req.guest_email}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => onDenyGuest?.(req.request_id)}
+                      style={{
+                        background: "transparent",
+                        color: "#5f6368",
+                        border: "none",
+                        borderRadius: 9999,
+                        padding: "5px 10px",
+                        fontSize: 12,
+                        fontWeight: 500,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Deny
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAdmitGuest?.(req.request_id)}
+                      style={{
+                        background: "#c2e7ff",
+                        color: "#001d35",
+                        border: "none",
+                        borderRadius: 9999,
+                        padding: "5px 12px",
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Admit
+                    </button>
+                  </div>
                 </div>
-                <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    onClick={() => onDenyGuest?.(req.request_id)}
-                    style={{
-                      background: "#f1f5f9",
-                      color: "#475569",
-                      border: "none",
-                      borderRadius: 6,
-                      padding: "4px 8px",
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Deny
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onAdmitGuest?.(req.request_id)}
-                    style={{
-                      background: "#16a34a",
-                      color: "#fff",
-                      border: "none",
-                      borderRadius: 6,
-                      padding: "4px 9px",
-                      fontSize: 11.5,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Admit
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
