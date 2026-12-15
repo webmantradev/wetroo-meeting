@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AccessToken } from "livekit-server-sdk";
 import { db, ensureDatabaseSchema } from "@/lib/db";
-import { getAuthenticatedUser, isUserHostForMeeting } from "@/lib/auth";
+import { getAuthenticatedUser, resolveIsUserHostForMeeting } from "@/lib/auth";
 import { normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
     let isHost = false;
 
     if (!meeting) {
-      isHost = isUserHostForMeeting(null, authUser, isHostParam);
+      isHost = await resolveIsUserHostForMeeting(null, authUser, isHostParam);
       if (!isHost) {
         return NextResponse.json(
           { error: "Waiting for the host to start this meeting", requiresApproval: true },
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
       const [newRows]: any = await db.execute("SELECT * FROM meetings WHERE meeting_id = ?", [cleanMid]);
       meeting = newRows[0];
     } else {
-      isHost = isUserHostForMeeting(meeting, authUser, isHostParam);
+      isHost = await resolveIsUserHostForMeeting(meeting, authUser, isHostParam);
       const canonicalMid = String(meeting.meeting_id || cleanMid);
 
       if (isHost) {

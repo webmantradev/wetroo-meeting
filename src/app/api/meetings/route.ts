@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
-import { getAuthenticatedUser, isUserHostForMeeting } from "@/lib/auth";
+import { getAuthenticatedUser, resolveIsUserHostForMeeting } from "@/lib/auth";
 import { generateMeetingId, normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -112,16 +112,19 @@ export async function GET(req: NextRequest) {
     const hostPresentCount = Number(cntRows[0]?.host_count || 0);
     const hostJoined = String(meeting.status || "").toLowerCase() === "active" || hostPresentCount > 0;
     const authUser = await getAuthenticatedUser(req).catch(() => null);
-    const callerIsHost = isUserHostForMeeting(meeting, authUser, req.nextUrl.searchParams.get("role"));
+    const callerIsHost = await resolveIsUserHostForMeeting(meeting, authUser, req.nextUrl.searchParams.get("role"));
 
-    return NextResponse.json({
-      success: true,
-      exists: true,
-      meeting,
-      active_count: activeCount,
-      host_joined: hostJoined,
-      is_host: callerIsHost,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        exists: true,
+        meeting,
+        active_count: activeCount,
+        host_joined: hostJoined,
+        is_host: callerIsHost,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

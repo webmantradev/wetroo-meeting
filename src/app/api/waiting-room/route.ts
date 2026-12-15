@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
-import { getAuthenticatedUser, isUserHostForMeeting } from "@/lib/auth";
+import { getAuthenticatedUser, resolveIsUserHostForMeeting } from "@/lib/auth";
 import { normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
     if (mode === "host") {
       const authUser = await getAuthenticatedUser(req).catch(() => null);
       const roleParam = sp.get("role") || "host";
-      const callerIsHost = isUserHostForMeeting(meeting, authUser, roleParam);
+      const callerIsHost = await resolveIsUserHostForMeeting(meeting, authUser, roleParam);
       if (!callerIsHost) {
         return NextResponse.json({ error: "Only the host can view join requests" }, { status: 403 });
       }
@@ -149,6 +149,18 @@ export async function POST(req: NextRequest) {
     const hostJoined = await isHostCurrentlyInMeeting(meeting, canonicalMid);
 
     if (action === "request") {
+      // Safety net: if the caller is actually the authenticated host/owner, admit immediately
+      const reqAuthUser = await getAuthenticatedUser(req).catch(() => null);
+      if (await resolveIsUserHostForMeeting(meeting, reqAuthUser, data.role)) {
+        return NextResponse.json({
+          success: true,
+          isHost: true,
+          requestId: `host_${reqAuthUser?.id || "owner"}`,
+          status: "approved",
+          hostJoined: true,
+        });
+      }
+
       const guestName = String(data.name || "Guest").trim().slice(0, 150) || "Guest";
       const guestEmail = String(data.email || "").trim().toLowerCase().slice(0, 255);
       const existingReqId = String(data.requestId || "").trim().slice(0, 64);
@@ -197,7 +209,7 @@ export async function POST(req: NextRequest) {
 
     // Host moderation actions: admit / deny / admit_all
     const authUser = await getAuthenticatedUser(req).catch(() => null);
-    const callerIsHost = isUserHostForMeeting(meeting, authUser, data.role || "host");
+    const callerIsHost = await resolveIsUserHostForMeeting(meeting, authUser, data.role || "host");
     if (!callerIsHost) {
       return NextResponse.json({ error: "Only the host can approve or deny participants" }, { status: 403 });
     }

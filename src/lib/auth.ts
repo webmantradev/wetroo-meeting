@@ -260,3 +260,59 @@ export function isUserHostForMeeting(
   // Legacy/unowned room fallback
   return ["true", "1", "host", "admin"].includes(String(roleParam || "").toLowerCase());
 }
+
+/**
+ * Async server-side host check that also resolves Wetroo organization hierarchy
+ * (so an account owner is always recognized as host for meetings created by their
+ * team members, and legacy rows without account_user_id match by host_name).
+ */
+export async function resolveIsUserHostForMeeting(
+  meeting: { account_user_id?: any; host_user_id?: any; host_name?: any } | null | undefined,
+  authUser: AuthUser | null | undefined,
+  roleParam?: string | null
+): Promise<boolean> {
+  if (isUserHostForMeeting(meeting, authUser, roleParam)) {
+    return true;
+  }
+  if (!meeting || !authUser) {
+    return false;
+  }
+
+  const accId = Number(meeting.account_user_id || 0);
+  const hostUidNum = /^\d+$/.test(String(meeting.host_user_id || "").trim())
+    ? Number(String(meeting.host_user_id).trim())
+    : 0;
+  const creatorId = accId > 0 ? accId : hostUidNum;
+
+  // Check if the meeting creator belongs to the same Wetroo account/owner
+  if (creatorId > 0) {
+    try {
+      const [rows]: any = await db.execute(
+        "SELECT id, parentid FROM user_register WHERE id = ? LIMIT 1",
+        [creatorId]
+      );
+      const creatorRow = Array.isArray(rows) ? rows[0] : null;
+      if (creatorRow) {
+        const creatorParentId = Number(creatorRow.parentid || 0);
+        const creatorOwnerId = creatorParentId > 0 ? creatorParentId : Number(creatorRow.id);
+        if (
+          creatorOwnerId === authUser.id ||
+          creatorOwnerId === authUser.accountOwnerId
+        ) {
+          return true;
+        }
+      }
+    } catch {
+      // Fall through safely
+    }
+  } else {
+    // Legacy meeting row with no numeric owner/host ID: match authenticated user's name
+    const mHostName = String(meeting.host_name || "").trim().toLowerCase();
+    const uFullName = String(authUser.fullname || "").trim().toLowerCase();
+    if (mHostName !== "" && uFullName !== "" && mHostName === uFullName) {
+      return true;
+    }
+  }
+
+  return false;
+}
