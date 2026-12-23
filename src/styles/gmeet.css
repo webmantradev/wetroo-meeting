@@ -1778,3 +1778,204 @@ body.gmeet-body, .gmeet-body {
     font-size: 24px;
   }
 }
+
+/* ==========================================================================
+   Meeting Review Stars Badge & Details Popup
+   ========================================================================== */
+.gm-stars-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5px;
+  vertical-align: middle;
+}
+
+.gm-mc-stars-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  line-height: 1;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.gm-mc-stars-btn:hover,
+.gm-mc-stars-btn:focus-visible {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+  transform: scale(1.04);
+  outline: none;
+}
+
+.gm-log-stars {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.gm-rev-modal-card {
+  max-width: 500px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.gm-rev-scroll {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.gm-rev-empty {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--gm-muted);
+  font-size: 13.5px;
+}
+
+.gm-rev-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.gm-rev-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gm-rev-avg {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--gm-ink);
+  line-height: 1;
+}
+
+.gm-rev-avg-sub {
+  font-size: 11.5px;
+  color: #78350F;
+  margin-top: 2px;
+}
+
+.gm-rev-count-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: #92400E;
+  background: #FEF3C7;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.gm-rev-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gm-rev-item {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.gm-rev-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.gm-rev-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gm-rev-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #EDE9FE;
+  color: #6D28D9;
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gm-rev-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--gm-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gm-rev-date {
+  display: block;
+  font-size: 11px;
+  color: var(--gm-muted);
+}
+
+.gm-rev-item-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.gm-rev-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.gm-rev-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.gm-rev-tag {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #BBF7D0;
+}
+
+.gm-rev-tag.is-issue {
+  background: #FEE2E2;
+  color: #991B1B;
+  border-color: #FECACA;
+}
+
+.gm-rev-comment {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

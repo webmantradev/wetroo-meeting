@@ -16,6 +16,18 @@ export interface MeetingRecord {
   meeting_date?: string;
   meeting_time?: string;
   has_ai_notes?: boolean | number;
+  review_count?: number;
+  review_avg?: number | null;
+}
+
+export interface MeetingReviewRecord {
+  id: number;
+  meeting_id: string;
+  reviewer_name: string;
+  rating: number;
+  tags?: string | null;
+  comment?: string | null;
+  created_at: string;
 }
 
 export interface ParticipantRecord {

@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { MeetingRecord } from "@/types/meeting";
 import { formatMeetingId, formatTime, formatTimeAdd, copyToClipboard, normalizeMeetingId } from "@/lib/utils";
+import { ReviewStars } from "@/components/home/MeetingReviewsModal";
 
 interface MeetingCardListProps {
   meetings: MeetingRecord[];
@@ -15,6 +16,7 @@ interface MeetingCardListProps {
   onOpenNewDropdown: () => void;
   onOpenLogin: () => void;
   onViewAiNotes?: (meeting: MeetingRecord) => void;
+  onViewReviews?: (meeting: MeetingRecord) => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -36,6 +38,7 @@ export default function MeetingCardList({
   onOpenNewDropdown,
   onOpenLogin,
   onViewAiNotes,
+  onViewReviews,
   onShowToast,
 }: MeetingCardListProps) {
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -142,6 +145,17 @@ export default function MeetingCardList({
                   <span className={`gm-status-pill gm-status-${m.status || "active"}`}>
                     {m.status || "active"}
                   </span>
+                  {Number(m.review_count || 0) > 0 && Number(m.review_avg || 0) > 0 && onViewReviews && (
+                    <button
+                      type="button"
+                      className="gm-mc-stars-btn"
+                      onClick={() => onViewReviews(m)}
+                      title={`${Number(m.review_avg).toFixed(1).replace(/\.0$/, "")}/5 (${m.review_count} review${Number(m.review_count) === 1 ? "" : "s"}) — Click to view reviews`}
+                      aria-label={`View ${m.review_count} meeting review${Number(m.review_count) === 1 ? "" : "s"}`}
+                    >
+                      <ReviewStars rating={Number(m.review_avg)} size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

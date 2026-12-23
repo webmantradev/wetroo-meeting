@@ -27,9 +27,16 @@ export async function GET(req: NextRequest) {
                 COALESCE(m.scheduled_date, DATE(m.created_at)) AS meeting_date,
                 COALESCE(m.scheduled_time, TIME(m.created_at)) AS meeting_time,
                 m.created_at,
-                (an.id IS NOT NULL AND (an.summary IS NOT NULL OR an.full_transcript IS NOT NULL)) AS has_ai_notes
+                (an.id IS NOT NULL AND (an.summary IS NOT NULL OR an.full_transcript IS NOT NULL)) AS has_ai_notes,
+                COALESCE(rev.review_count, 0) AS review_count,
+                rev.review_avg AS review_avg
          FROM meetings m
          LEFT JOIN meeting_ai_notes an ON an.meeting_id = m.meeting_id
+         LEFT JOIN (
+           SELECT meeting_id, COUNT(*) AS review_count, ROUND(AVG(rating), 1) AS review_avg
+           FROM meeting_reviews
+           GROUP BY meeting_id
+         ) rev ON rev.meeting_id = m.meeting_id
          WHERE m.account_user_id = ? OR m.host_user_id = ?
          ORDER BY m.created_at DESC, m.id DESC
          LIMIT 60`,
@@ -57,9 +64,16 @@ export async function GET(req: NextRequest) {
                 COALESCE(m.scheduled_date, DATE(m.created_at)) AS meeting_date,
                 COALESCE(m.scheduled_time, TIME(m.created_at)) AS meeting_time,
                 m.created_at,
-                (an.id IS NOT NULL AND (an.summary IS NOT NULL OR an.full_transcript IS NOT NULL)) AS has_ai_notes
+                (an.id IS NOT NULL AND (an.summary IS NOT NULL OR an.full_transcript IS NOT NULL)) AS has_ai_notes,
+                COALESCE(rev.review_count, 0) AS review_count,
+                rev.review_avg AS review_avg
          FROM meetings m
          LEFT JOIN meeting_ai_notes an ON an.meeting_id = m.meeting_id
+         LEFT JOIN (
+           SELECT meeting_id, COUNT(*) AS review_count, ROUND(AVG(rating), 1) AS review_avg
+           FROM meeting_reviews
+           GROUP BY meeting_id
+         ) rev ON rev.meeting_id = m.meeting_id
          WHERE (m.account_user_id = ? OR m.host_user_id = ?)
            AND COALESCE(m.scheduled_date, DATE(m.created_at)) = ?
          ORDER BY COALESCE(m.scheduled_time, TIME(m.created_at)) DESC, m.id DESC`,

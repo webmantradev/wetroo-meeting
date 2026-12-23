@@ -73,8 +73,8 @@ export async function GET(req: NextRequest) {
     const mids = rows.map((r) => r.meeting_id);
     const placeholders = mids.map(() => "?").join(",");
 
-    // Fetch participants, recordings, and transcript stats in parallel
-    const [[partRows], [recRows], [trRows]]: any = await Promise.all([
+    // Fetch participants, recordings, transcript stats, and reviews in parallel
+    const [[partRows], [recRows], [trRows], [revRows]]: any = await Promise.all([
       db.execute(
         `SELECT meeting_id, user_id, name, email, role, joined_at, last_seen
          FROM participants
@@ -98,6 +98,13 @@ export async function GET(req: NextRequest) {
          GROUP BY meeting_id`,
         mids
       ),
+      db.execute(
+        `SELECT meeting_id, COUNT(*) AS review_count, ROUND(AVG(rating), 1) AS review_avg
+         FROM meeting_reviews
+         WHERE meeting_id IN (${placeholders})
+         GROUP BY meeting_id`,
+        mids
+      ),
     ]);
 
     const partMap = new Map<string, any[]>();
@@ -115,6 +122,14 @@ export async function GET(req: NextRequest) {
     const trMap = new Map<string, any>();
     for (const t of Array.isArray(trRows) ? trRows : []) {
       trMap.set(t.meeting_id, t);
+    }
+
+    const revMap = new Map<string, { count: number; avg: number | null }>();
+    for (const rv of Array.isArray(revRows) ? revRows : []) {
+      revMap.set(rv.meeting_id, {
+        count: Number(rv.review_count || 0),
+        avg: rv.review_avg != null ? Number(rv.review_avg) : null,
+      });
     }
 
     const hostDomain = authUser.email?.includes("@")
@@ -202,6 +217,8 @@ export async function GET(req: NextRequest) {
           joined_at: p.joined_at,
           last_seen: p.last_seen,
         })),
+        review_count: revMap.get(m.meeting_id)?.count || 0,
+        review_avg: revMap.get(m.meeting_id)?.avg ?? null,
         search_blob: `${m.title || ""} ${m.host_name || ""} ${m.meeting_id || ""} ${participants
           .map((p) => p.name)
           .join(" ")} ${fullTr}`.toLowerCase(),

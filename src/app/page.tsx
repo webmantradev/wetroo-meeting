@@ -12,6 +12,7 @@ import InPersonNotesModal from "@/components/home/InPersonNotesModal";
 import LoginModal from "@/components/home/LoginModal";
 import UpgradePlanModal from "@/components/home/UpgradePlanModal";
 import MeetingNotesModal from "@/components/home/MeetingNotesModal";
+import MeetingReviewsModal from "@/components/home/MeetingReviewsModal";
 import MeetingLogDashboard from "@/components/home/log/MeetingLogDashboard";
 import { MeetingRecord } from "@/types/meeting";
 import type { AuthUser } from "@/lib/auth";
@@ -37,6 +38,7 @@ function HomePageContent() {
   const [showCreateLater, setShowCreateLater] = useState(false);
   const [showInPersonNotes, setShowInPersonNotes] = useState(false);
   const [viewNotesMeeting, setViewNotesMeeting] = useState<MeetingRecord | null>(null);
+  const [viewReviewsMeeting, setViewReviewsMeeting] = useState<MeetingRecord | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -270,6 +272,7 @@ function HomePageContent() {
                   onOpenNewDropdown={handleOpenCreateLater}
                   onOpenLogin={() => openLogin("Sign in with your Wetroo account to view your meetings.")}
                   onViewAiNotes={(m) => setViewNotesMeeting(m)}
+                  onViewReviews={(m) => setViewReviewsMeeting(m)}
                   onShowToast={showToast}
                 />
               </div>
@@ -316,6 +319,12 @@ function HomePageContent() {
         meetingTitle={viewNotesMeeting?.title || "Meeting"}
         onClose={() => setViewNotesMeeting(null)}
         onShowToast={showToast}
+      />
+
+      <MeetingReviewsModal
+        meetingId={viewReviewsMeeting?.meeting_id || null}
+        meetingTitle={viewReviewsMeeting?.title || "Meeting"}
+        onClose={() => setViewReviewsMeeting(null)}
       />
 
       {/* Toast Notification */}

@@ -48,7 +48,7 @@ export async function GET(
 
     const canonicalMid = meeting.meeting_id;
 
-    const [[partRows], [recRows], [trRows], [noteRows]]: any = await Promise.all([
+    const [[partRows], [recRows], [trRows], [noteRows], [revRows]]: any = await Promise.all([
       db.execute(
         `SELECT user_id, name, email, role, joined_at, last_seen
          FROM participants
@@ -81,12 +81,21 @@ export async function GET(
          LIMIT 1`,
         [canonicalMid]
       ),
+      db.execute(
+        `SELECT id, meeting_id, reviewer_name, rating, tags, comment, created_at
+         FROM meeting_reviews
+         WHERE meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', '')
+         ORDER BY id DESC
+         LIMIT 50`,
+        [canonicalMid, canonicalMid]
+      ),
     ]);
 
     const participants = Array.isArray(partRows) ? partRows : [];
     const recordings = Array.isArray(recRows) ? recRows : [];
     const transcriptRaw = Array.isArray(trRows) ? trRows : [];
     const noteRow = noteRows?.[0] || null;
+    const reviews = Array.isArray(revRows) ? revRows : [];
 
     // Determine timeline base timestamp
     const firstSpokenMs = transcriptRaw[0]?.spoken_at
@@ -196,6 +205,7 @@ export async function GET(
           word_count: totalWords,
           talk_time: talkTime,
           ai_notes: aiNotes,
+          reviews,
         },
       },
       { headers: { "Cache-Control": "no-store, max-age=0" } }

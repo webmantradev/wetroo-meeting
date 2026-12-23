@@ -9,6 +9,7 @@ import {
   getSpeakerColor,
   type LogMeetingDetail,
 } from "@/types/meetingLog";
+import { ReviewStars } from "@/components/home/MeetingReviewsModal";
 
 interface LogInsightsPanelProps {
   detail: LogMeetingDetail | null;
@@ -93,7 +94,14 @@ export default function LogInsightsPanel({
     );
   }
 
-  const { meeting, participants, transcript, talk_time, ai_notes } = detail;
+  const { meeting, participants, transcript, talk_time, ai_notes, reviews = [] } = detail;
+  const reviewCount = reviews.length;
+  const avgReviewRating =
+    reviewCount > 0
+      ? Math.round(
+          (reviews.reduce((sum, r) => sum + Number(r.rating || 0), 0) / reviewCount) * 10
+        ) / 10
+      : 0;
   const hasTranscript = transcript.length > 0;
   const hasAiSummary = Boolean(ai_notes?.summary?.trim());
 
@@ -290,6 +298,71 @@ export default function LogInsightsPanel({
               </div>
             )}
           </>
+        )}
+
+        {/* Meeting Reviews (shown only when reviews exist) */}
+        {reviewCount > 0 && (
+          <div className="mlog-sec">
+            <h4>
+              Meeting reviews
+              <small style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <ReviewStars rating={avgReviewRating} size={11} />
+                <span>
+                  {avgReviewRating.toFixed(1)} ({reviewCount})
+                </span>
+              </small>
+            </h4>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {reviews.map((rev) => {
+                const rt = Math.max(1, Math.min(5, Number(rev.rating) || 0));
+                const tagList = String(rev.tags || "")
+                  .split(",")
+                  .map((t) => t.trim())
+                  .filter(Boolean);
+                const commentText = String(rev.comment || "").trim();
+                return (
+                  <div key={rev.id} className="gm-rev-item" style={{ padding: "10px 11px" }}>
+                    <div className="gm-rev-item-head" style={{ marginBottom: 4 }}>
+                      <div className="gm-rev-who">
+                        <span
+                          className="mlog-avatar"
+                          style={{
+                            width: 24,
+                            height: 24,
+                            fontSize: 10,
+                            background: getSpeakerColor(rev.reviewer_name || "Guest"),
+                          }}
+                        >
+                          {getInitials(rev.reviewer_name || "Guest")}
+                        </span>
+                        <b style={{ fontSize: 12.5, color: "#0F172A" }}>
+                          {rev.reviewer_name || "Guest"}
+                        </b>
+                      </div>
+                      <ReviewStars rating={rt} size={11.5} />
+                    </div>
+                    {tagList.length > 0 && (
+                      <div className="gm-rev-tags" style={{ marginTop: 4 }}>
+                        {tagList.map((tag, idx) => (
+                          <span
+                            key={`${rev.id}-lt-${idx}`}
+                            className={`gm-rev-tag ${rt <= 3 ? "is-issue" : ""}`}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {commentText && (
+                      <p className="gm-rev-comment" style={{ fontSize: 12, marginTop: 6 }}>
+                        {commentText}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {/* Participants */}

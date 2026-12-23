@@ -10,6 +10,7 @@ import {
   getSpeakerColor,
   type LogMeetingSummary,
 } from "@/types/meetingLog";
+import { ReviewStars } from "@/components/home/MeetingReviewsModal";
 
 export type LogListFilter = "all" | "transcript" | "external";
 
@@ -132,6 +133,14 @@ export default function LogMeetingList({
                       )}
                       {m.has_external && (
                         <span className="mlog-badge mlog-c-amber">External</span>
+                      )}
+                      {Number(m.review_count || 0) > 0 && Number(m.review_avg || 0) > 0 && (
+                        <span
+                          className="gm-log-stars"
+                          title={`${Number(m.review_avg).toFixed(1).replace(/\.0$/, "")}/5 (${m.review_count} review${Number(m.review_count) === 1 ? "" : "s"})`}
+                        >
+                          <ReviewStars rating={Number(m.review_avg)} size={11} />
+                        </span>
                       )}
                     </div>
                     <div className="mlog-stack">

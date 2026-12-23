@@ -1,4 +1,5 @@
 import type { SentimentBreakdown, StructuredActionItem, TranscriptTag } from "@/lib/meetingLogUtils";
+import type { MeetingReviewRecord } from "@/types/meeting";
 
 export interface LogParticipant {
   user_id: string;
@@ -30,6 +31,8 @@ export interface LogMeetingSummary {
   actions_total: number;
   actions_done: number;
   participants: LogParticipant[];
+  review_count?: number;
+  review_avg?: number | null;
   search_blob: string;
 }
 
@@ -85,6 +88,7 @@ export interface LogMeetingDetail {
   word_count: number;
   talk_time: Array<{ speaker: string; seconds: number }>;
   ai_notes: LogAiNotes | null;
+  reviews?: MeetingReviewRecord[];
 }
 
 const AVATAR_PALETTE = [
