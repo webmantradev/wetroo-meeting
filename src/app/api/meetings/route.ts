@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
-import { getAuthenticatedUser, resolveIsUserHostForMeeting } from "@/lib/auth";
+import {
+  buildMeetingOwnerScopeSql,
+  getAuthenticatedUser,
+  getScopedAccountUserIds,
+  resolveIsUserHostForMeeting,
+} from "@/lib/auth";
 import { generateMeetingId, normalizeMeetingId } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +17,7 @@ export async function GET(req: NextRequest) {
     const date = sp.get("date");
     const scope = sp.get("scope");
 
-    // Scope: Previous / All account meetings (requires Wetroo login)
+    // Scope: Previous / All account meetings (requires Wetroo login; includes team members for account owners)
     if (scope === "previous" || scope === "all") {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) {
@@ -22,6 +27,9 @@ export async function GET(req: NextRequest) {
         );
       }
 
+      const scopedIds = await getScopedAccountUserIds(authUser);
+      const ownerScope = buildMeetingOwnerScopeSql(scopedIds, "m");
+
       const [meetings]: any = await db.execute(
         `SELECT m.id, m.meeting_id, m.title, m.host_name, m.status, m.is_locked,
                 COALESCE(m.scheduled_date, DATE(m.created_at)) AS meeting_date,
@@ -33,14 +41,16 @@ export async function GET(req: NextRequest) {
          FROM meetings m
          LEFT JOIN meeting_ai_notes an ON an.meeting_id = m.meeting_id
          LEFT JOIN (
-           SELECT meeting_id, COUNT(*) AS review_count, ROUND(AVG(rating), 1) AS review_avg
+           SELECT REPLACE(meeting_id, '-', '') AS norm_mid,
+                  COUNT(*) AS review_count,
+                  ROUND(AVG(rating), 1) AS review_avg
            FROM meeting_reviews
-           GROUP BY meeting_id
-         ) rev ON rev.meeting_id = m.meeting_id
-         WHERE m.account_user_id = ? OR m.host_user_id = ?
+           GROUP BY REPLACE(meeting_id, '-', '')
+         ) rev ON rev.norm_mid = REPLACE(m.meeting_id, '-', '')
+         WHERE ${ownerScope.clause}
          ORDER BY m.created_at DESC, m.id DESC
-         LIMIT 60`,
-        [authUser.id, String(authUser.id)]
+         LIMIT 100`,
+        ownerScope.params
       );
 
       return NextResponse.json(
@@ -49,7 +59,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Daily meetings for calendar view (scoped strictly to logged-in account)
+    // Daily meetings for calendar view (scoped to account / team)
     if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
       const authUser = await getAuthenticatedUser(req);
       if (!authUser) {
@@ -59,6 +69,9 @@ export async function GET(req: NextRequest) {
         );
       }
 
+      const scopedIds = await getScopedAccountUserIds(authUser);
+      const ownerScope = buildMeetingOwnerScopeSql(scopedIds, "m");
+
       const [meetings]: any = await db.execute(
         `SELECT m.id, m.meeting_id, m.title, m.host_name, m.status, m.is_locked,
                 COALESCE(m.scheduled_date, DATE(m.created_at)) AS meeting_date,
@@ -70,14 +83,16 @@ export async function GET(req: NextRequest) {
          FROM meetings m
          LEFT JOIN meeting_ai_notes an ON an.meeting_id = m.meeting_id
          LEFT JOIN (
-           SELECT meeting_id, COUNT(*) AS review_count, ROUND(AVG(rating), 1) AS review_avg
+           SELECT REPLACE(meeting_id, '-', '') AS norm_mid,
+                  COUNT(*) AS review_count,
+                  ROUND(AVG(rating), 1) AS review_avg
            FROM meeting_reviews
-           GROUP BY meeting_id
-         ) rev ON rev.meeting_id = m.meeting_id
-         WHERE (m.account_user_id = ? OR m.host_user_id = ?)
+           GROUP BY REPLACE(meeting_id, '-', '')
+         ) rev ON rev.norm_mid = REPLACE(m.meeting_id, '-', '')
+         WHERE ${ownerScope.clause}
            AND COALESCE(m.scheduled_date, DATE(m.created_at)) = ?
          ORDER BY COALESCE(m.scheduled_time, TIME(m.created_at)) DESC, m.id DESC`,
-        [authUser.id, String(authUser.id), date]
+        [...ownerScope.params, date]
       );
       return NextResponse.json(
         { success: true, authenticated: true, date, meetings },
@@ -93,12 +108,14 @@ export async function GET(req: NextRequest) {
       if (!authUser) {
         return NextResponse.json({ success: true, authenticated: false, meetings: [] });
       }
+      const scopedIds = await getScopedAccountUserIds(authUser);
+      const ownerScope = buildMeetingOwnerScopeSql(scopedIds, "");
       const [meetings]: any = await db.execute(
         `SELECT meeting_id, title, host_name, status, is_locked, created_at, scheduled_date, scheduled_time
          FROM meetings
-         WHERE account_user_id = ? OR host_user_id = ?
+         WHERE ${ownerScope.clause}
          ORDER BY created_at DESC LIMIT 20`,
-        [authUser.id, String(authUser.id)]
+        ownerScope.params
       );
       return NextResponse.json({ success: true, authenticated: true, meetings });
     }

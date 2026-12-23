@@ -12,7 +12,7 @@ import {
 } from "@/types/meetingLog";
 import { ReviewStars } from "@/components/home/MeetingReviewsModal";
 
-export type LogListFilter = "all" | "transcript" | "external";
+export type LogListFilter = "all" | "transcript" | "external" | "reviewed";
 
 interface LogMeetingListProps {
   meetings: LogMeetingSummary[];
@@ -40,6 +40,7 @@ export default function LogMeetingList({
     .filter((m) => {
       if (filter === "transcript") return m.has_transcript;
       if (filter === "external") return m.has_external;
+      if (filter === "reviewed") return Number(m.review_count || 0) > 0;
       return true;
     })
     .filter((m) => !q || m.search_blob.includes(q));
@@ -78,6 +79,7 @@ export default function LogMeetingList({
             [
               ["all", "All"],
               ["transcript", "With transcript"],
+              ["reviewed", "★ Reviewed"],
               ["external", "External"],
             ] as Array<[LogListFilter, string]>
           ).map(([key, label]) => (

@@ -1979,3 +1979,134 @@ body.gmeet-body, .gmeet-body {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* Reviews Tab & Previous Meetings Review Filters */
+.gm-rev-tab-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.gm-rev-kpi-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gm-rev-kpi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid var(--gm-line);
+  font-size: 13px;
+  color: var(--gm-muted);
+}
+
+.gm-rev-kpi-pill b {
+  color: var(--gm-ink);
+  font-weight: 700;
+}
+
+.gm-rev-kpi-pill.is-gold {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  color: #92400E;
+}
+
+.gm-rev-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.gm-rev-filter-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gm-rev-filter-chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.gm-rev-filter-chip:hover {
+  border-color: var(--gm-primary);
+  color: var(--gm-primary);
+}
+
+.gm-rev-filter-chip.active {
+  background: var(--gm-primary);
+  border-color: var(--gm-primary);
+  color: #FFFFFF;
+}
+
+.gm-rev-search-input {
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 320px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: var(--gm-ink);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.gm-rev-search-input:focus {
+  border-color: var(--gm-primary);
+  box-shadow: 0 0 0 3px rgba(117, 57, 255, 0.12);
+}
+
+.gm-rev-meeting-card {
+  cursor: pointer;
+}
+
+.gm-rev-card-preview {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.gm-rev-preview-who {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.gm-rev-preview-comment {
+  font-size: 12.5px;
+  color: #475569;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gm-rev-card-stars {
+  padding: 6px 10px;
+  background: #FFFBEB;
+  border-color: #FDE68A;
+  border-radius: 10px;
+}

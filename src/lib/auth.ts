@@ -316,3 +316,42 @@ export async function resolveIsUserHostForMeeting(
 
   return false;
 }
+
+/**
+ * Return all user IDs whose meetings should be visible to the signed-in user.
+ * - Account owners see their own meetings plus all team members (parentid = owner.id).
+ * - Team members see their own meetings.
+ */
+export async function getScopedAccountUserIds(authUser: AuthUser): Promise<number[]> {
+  const ids = new Set<number>([authUser.id]);
+  if (authUser.id === authUser.accountOwnerId) {
+    try {
+      const [rows]: any = await db.execute(
+        "SELECT id FROM user_register WHERE parentid = ?",
+        [authUser.id]
+      );
+      if (Array.isArray(rows)) {
+        for (const row of rows) {
+          const uid = Number(row?.id || 0);
+          if (uid > 0) ids.add(uid);
+        }
+      }
+    } catch {
+      // Fall back to authenticated user ID only
+    }
+  }
+  return Array.from(ids);
+}
+
+export function buildMeetingOwnerScopeSql(
+  userIds: number[],
+  alias = "m"
+): { clause: string; params: Array<number | string> } {
+  const safeIds = userIds.length > 0 ? userIds : [-1];
+  const ph = safeIds.map(() => "?").join(",");
+  const prefix = alias ? `${alias}.` : "";
+  return {
+    clause: `(${prefix}account_user_id IN (${ph}) OR ${prefix}host_user_id IN (${ph}))`,
+    params: [...safeIds, ...safeIds.map(String)],
+  };
+}

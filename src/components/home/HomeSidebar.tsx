@@ -2,7 +2,7 @@
 
 import React from "react";
 
-export type HomeTab = "meetings" | "previous" | "log";
+export type HomeTab = "meetings" | "previous" | "reviews" | "log";
 
 interface HomeSidebarProps {
   activeTab: HomeTab;
@@ -39,6 +39,20 @@ export default function HomeSidebar({ activeTab, onSelectTab }: HomeSidebarProps
           </svg>
         </div>
         <span className="gm-nav-label">Previous</span>
+      </button>
+
+      <button
+        type="button"
+        className={`gm-nav-item ${activeTab === "reviews" ? "active" : ""}`}
+        onClick={() => onSelectTab("reviews")}
+        title="Meeting Reviews"
+      >
+        <div className="gm-nav-pill">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+          </svg>
+        </div>
+        <span className="gm-nav-label">Reviews</span>
       </button>
 
       <button

@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
-import { getAuthenticatedUser } from "@/lib/auth";
+import {
+  buildMeetingOwnerScopeSql,
+  getAuthenticatedUser,
+  getScopedAccountUserIds,
+} from "@/lib/auth";
 import {
   countWords,
   normalizeActionItems,
@@ -38,10 +42,13 @@ export async function GET(req: NextRequest) {
     const daysParam = (req.nextUrl.searchParams.get("days") || "30").toLowerCase();
     const daysNum = daysParam === "all" ? null : Math.max(1, Math.min(365, Number(daysParam) || 30));
 
+    const scopedIds = await getScopedAccountUserIds(authUser);
+    const ownerScope = buildMeetingOwnerScopeSql(scopedIds, "m");
+
     const dateFilterSql = daysNum
       ? `AND COALESCE(m.scheduled_date, DATE(m.created_at)) >= DATE_SUB(CURDATE(), INTERVAL ? DAY)`
       : "";
-    const params: any[] = [authUser.id, String(authUser.id)];
+    const params: any[] = [...ownerScope.params];
     if (daysNum) params.push(daysNum - 1);
 
     const [meetingRows]: any = await db.execute(
@@ -53,7 +60,7 @@ export async function GET(req: NextRequest) {
               an.full_transcript
        FROM meetings m
        LEFT JOIN meeting_ai_notes an ON an.meeting_id = m.meeting_id
-       WHERE (m.account_user_id = ? OR m.host_user_id = ?)
+       WHERE ${ownerScope.clause}
          ${dateFilterSql}
        ORDER BY COALESCE(m.scheduled_date, DATE(m.created_at)) DESC,
                 COALESCE(m.scheduled_time, TIME(m.created_at)) DESC,
@@ -99,11 +106,13 @@ export async function GET(req: NextRequest) {
         mids
       ),
       db.execute(
-        `SELECT meeting_id, COUNT(*) AS review_count, ROUND(AVG(rating), 1) AS review_avg
+        `SELECT REPLACE(meeting_id, '-', '') AS norm_mid,
+                COUNT(*) AS review_count,
+                ROUND(AVG(rating), 1) AS review_avg
          FROM meeting_reviews
-         WHERE meeting_id IN (${placeholders})
-         GROUP BY meeting_id`,
-        mids
+         WHERE REPLACE(meeting_id, '-', '') IN (${placeholders})
+         GROUP BY REPLACE(meeting_id, '-', '')`,
+        mids.map((id) => String(id).replace(/-/g, ""))
       ),
     ]);
 
@@ -126,7 +135,7 @@ export async function GET(req: NextRequest) {
 
     const revMap = new Map<string, { count: number; avg: number | null }>();
     for (const rv of Array.isArray(revRows) ? revRows : []) {
-      revMap.set(rv.meeting_id, {
+      revMap.set(String(rv.norm_mid || ""), {
         count: Number(rv.review_count || 0),
         avg: rv.review_avg != null ? Number(rv.review_avg) : null,
       });
@@ -217,8 +226,8 @@ export async function GET(req: NextRequest) {
           joined_at: p.joined_at,
           last_seen: p.last_seen,
         })),
-        review_count: revMap.get(m.meeting_id)?.count || 0,
-        review_avg: revMap.get(m.meeting_id)?.avg ?? null,
+        review_count: revMap.get(String(m.meeting_id || "").replace(/-/g, ""))?.count || 0,
+        review_avg: revMap.get(String(m.meeting_id || "").replace(/-/g, ""))?.avg ?? null,
         search_blob: `${m.title || ""} ${m.host_name || ""} ${m.meeting_id || ""} ${participants
           .map((p) => p.name)
           .join(" ")} ${fullTr}`.toLowerCase(),

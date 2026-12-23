@@ -13,6 +13,7 @@ import LoginModal from "@/components/home/LoginModal";
 import UpgradePlanModal from "@/components/home/UpgradePlanModal";
 import MeetingNotesModal from "@/components/home/MeetingNotesModal";
 import MeetingReviewsModal from "@/components/home/MeetingReviewsModal";
+import ReviewsTabView from "@/components/home/ReviewsTabView";
 import MeetingLogDashboard from "@/components/home/log/MeetingLogDashboard";
 import { MeetingRecord } from "@/types/meeting";
 import type { AuthUser } from "@/lib/auth";
@@ -38,7 +39,8 @@ function HomePageContent() {
   const [showCreateLater, setShowCreateLater] = useState(false);
   const [showInPersonNotes, setShowInPersonNotes] = useState(false);
   const [viewNotesMeeting, setViewNotesMeeting] = useState<MeetingRecord | null>(null);
-  const [viewReviewsMeeting, setViewReviewsMeeting] = useState<MeetingRecord | null>(null);
+  const [viewReviewsMeeting, setViewReviewsMeeting] = useState<{ meeting_id: string; title: string } | null>(null);
+  const [previousFilter, setPreviousFilter] = useState<"all" | "reviewed">("all");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -106,7 +108,7 @@ function HomePageContent() {
   }, []);
 
   useEffect(() => {
-    if (!isAuthLoading && activeTab !== "log") {
+    if (!isAuthLoading && activeTab !== "log" && activeTab !== "reviews") {
       loadMeetings(selectedDate, activeTab, user);
     }
   }, [selectedDate, activeTab, user, isAuthLoading, loadMeetings]);
@@ -231,6 +233,15 @@ function HomePageContent() {
               onOpenLogin={() => openLogin("Sign in with your Wetroo account to view meeting logs.")}
               onShowToast={showToast}
             />
+          ) : activeTab === "reviews" ? (
+            <ReviewsTabView
+              user={user}
+              isAuthLoading={isAuthLoading}
+              onOpenLogin={() => openLogin("Sign in with your Wetroo account to view meeting reviews.")}
+              onViewReviews={(meetingId, title) =>
+                setViewReviewsMeeting({ meeting_id: meetingId, title })
+              }
+            />
           ) : (
             <>
               {/* Top Date & Calendar Bar (or Previous Meetings Heading) */}
@@ -246,8 +257,26 @@ function HomePageContent() {
                 />
               ) : (
                 <div className="gm-date-bar">
-                  <div className="gm-date-left">
+                  <div className="gm-date-left" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                     <span className="gm-date-title">Previous Meetings</span>
+                    {user && (
+                      <div className="gm-rev-filter-chips">
+                        <button
+                          type="button"
+                          className={`gm-rev-filter-chip ${previousFilter === "all" ? "active" : ""}`}
+                          onClick={() => setPreviousFilter("all")}
+                        >
+                          All ({meetings.length})
+                        </button>
+                        <button
+                          type="button"
+                          className={`gm-rev-filter-chip ${previousFilter === "reviewed" ? "active" : ""}`}
+                          onClick={() => setPreviousFilter("reviewed")}
+                        >
+                          ★ With reviews ({meetings.filter((m) => Number(m.review_count || 0) > 0).length})
+                        </button>
+                      </div>
+                    )}
                   </div>
                   {user && (
                     <span style={{ fontSize: 13, color: "#64748B" }}>
@@ -263,7 +292,11 @@ function HomePageContent() {
               {/* Meetings Area */}
               <div className="gm-meetings-area">
                 <MeetingCardList
-                  meetings={meetings}
+                  meetings={
+                    activeTab === "previous" && previousFilter === "reviewed"
+                      ? meetings.filter((m) => Number(m.review_count || 0) > 0)
+                      : meetings
+                  }
                   isLoading={isLoading || isAuthLoading}
                   selectedDate={selectedDate}
                   isAuthenticated={Boolean(user)}
@@ -272,7 +305,9 @@ function HomePageContent() {
                   onOpenNewDropdown={handleOpenCreateLater}
                   onOpenLogin={() => openLogin("Sign in with your Wetroo account to view your meetings.")}
                   onViewAiNotes={(m) => setViewNotesMeeting(m)}
-                  onViewReviews={(m) => setViewReviewsMeeting(m)}
+                  onViewReviews={(m) =>
+                    setViewReviewsMeeting({ meeting_id: m.meeting_id, title: m.title })
+                  }
                   onShowToast={showToast}
                 />
               </div>

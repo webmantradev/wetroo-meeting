@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureDatabaseSchema } from "@/lib/db";
-import { getAuthenticatedUser } from "@/lib/auth";
+import {
+  buildMeetingOwnerScopeSql,
+  getAuthenticatedUser,
+  getScopedAccountUserIds,
+} from "@/lib/auth";
 import { normalizeMeetingId } from "@/lib/utils";
 import {
   countWords,
@@ -29,6 +33,9 @@ export async function GET(
       return NextResponse.json({ success: false, error: "Missing meeting ID" }, { status: 400 });
     }
 
+    const scopedIds = await getScopedAccountUserIds(authUser);
+    const ownerScope = buildMeetingOwnerScopeSql(scopedIds, "");
+
     const [mRows]: any = await db.execute(
       `SELECT id, meeting_id, title, host_name, host_user_id, account_user_id, status,
               COALESCE(scheduled_date, DATE(created_at)) AS meeting_date,
@@ -36,9 +43,9 @@ export async function GET(
               created_at, updated_at, ended_at
        FROM meetings
        WHERE (meeting_id = ? OR REPLACE(meeting_id, '-', '') = REPLACE(?, '-', ''))
-         AND (account_user_id = ? OR host_user_id = ?)
+         AND ${ownerScope.clause}
        LIMIT 1`,
-      [mid, mid, authUser.id, String(authUser.id)]
+      [mid, mid, ...ownerScope.params]
     );
 
     const meeting = mRows?.[0];
